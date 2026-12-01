@@ -1,6 +1,6 @@
 # Exact Node and Alpine versions on purpose: the monthly maintenance PR bumps this line, so the
 # image is only rebuilt with new system packages after a reviewed merge.
-FROM node:26.13.1-alpine3.24
+FROM node:26.14.0-alpine3.24
 LABEL org.opencontainers.image.title="trainingsched" \
       org.opencontainers.image.description="Self-hosted training planner and log with an honest AI coach" \
       org.opencontainers.image.source="https://github.com/KJori/trainingsched"
