@@ -159,7 +159,7 @@ test("settings from the page: name, coach, key masked and never exported, models
     assert.equal(v.firstRun, true);
     assert.equal(v.llm.enabled, false);
     assert.ok(v.providers.some((p) => p.id === "ollama" && !p.needsKey));
-    assert.equal((await api("/api/settings", { method: "PUT", body: JSON.stringify({ pronoun: "they" }) })).status, 400);
+    assert.equal((await api("/api/settings", { method: "PUT", body: JSON.stringify({ pronoun: "xe" }) })).status, 400);
 
     v = (await api("/api/settings", { method: "PUT", body: JSON.stringify({ name: "Robin", pronoun: "she" }) })).body;
     assert.equal(v.firstRun, false);
@@ -216,4 +216,21 @@ test("environment settings still work and are shown without the key", async () =
     assert.equal(s.llm.enabled, true);
     assert.equal(s.llm.key.source, "env");
   } finally { app.stop(); }
+});
+
+test("profiles: nested collection paths are stored, exported and imported", async () => {
+  const { api } = plainApp;
+  assert.equal((await api("/api/db/athletes%2Frobin-1%2Fsessions/s9", { method: "PUT", body: JSON.stringify({ data: { date: "2026-12-01", sport: "run", kind: "easy" } }) })).status, 200);
+  assert.equal((await api("/api/db/athletes%2Frobin-1/s9", { method: "PUT", body: JSON.stringify({ data: {} }) })).status, 400, "a document path is not a collection");
+  assert.equal((await api("/api/db/athletes%2Fbad%20name%2Fsessions/s9", { method: "PUT", body: JSON.stringify({ data: {} }) })).status, 400);
+  const exp = (await api("/api/export")).body;
+  assert.equal(exp.collections["athletes/robin-1/sessions"].s9.kind, "easy");
+  const dry = (await api("/api/import", { method: "POST", body: JSON.stringify({ file: exp, dryRun: true }) })).body;
+  assert.equal(dry.counts["athletes/robin-1/sessions"], 1);
+});
+
+test("pronoun they is accepted", async () => {
+  const app = await startApp({ LLM_PROVIDER: "" });
+  try { const v = (await app.api("/api/settings", { method: "PUT", body: JSON.stringify({ name: "Kit", pronoun: "they" }) })).body; assert.equal(v.pronoun, "they"); }
+  finally { app.stop(); }
 });

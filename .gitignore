@@ -7,3 +7,4 @@ trainingsched-*.json
 exports/
 node_modules/
 .DS_Store
+dist/

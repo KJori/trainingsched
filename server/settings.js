@@ -60,7 +60,7 @@ export function openSettings(file, env = process.env) {
   }
 
   const name = () => str(saved.name ?? env.ATHLETE_NAME ?? "", 40) || "";
-  const pronoun = () => (/^she$/i.test(saved.pronoun ?? env.ATHLETE_PRONOUN ?? "") ? "she" : "he");
+  const pronoun = () => { const x = String(saved.pronoun ?? env.ATHLETE_PRONOUN ?? "").toLowerCase(); return x === "she" || x === "they" ? x : "he"; };
 
   function view() {
     const cfg = llm();
@@ -88,7 +88,7 @@ export function openSettings(file, env = process.env) {
     if (!patch || typeof patch !== "object") throw new SettingsError("Send the settings as an object");
     const next = JSON.parse(JSON.stringify(saved));
     if (patch.name !== undefined) next.name = str(patch.name, 40) ?? "";
-    if (patch.pronoun !== undefined) { if (!["he", "she"].includes(patch.pronoun)) throw new SettingsError("Pronoun is he or she"); next.pronoun = patch.pronoun; }
+    if (patch.pronoun !== undefined) { if (!["he", "she", "they"].includes(patch.pronoun)) throw new SettingsError("Pronoun is he, she or they"); next.pronoun = patch.pronoun; }
     if (patch.done) next.done = true;
     if (patch.llm !== undefined) {
       const l = patch.llm || {};

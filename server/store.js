@@ -6,6 +6,8 @@ import path from "node:path";
 
 const NAME = /^[A-Za-z0-9_-]{1,100}$/;
 export const validName = (s) => typeof s === "string" && NAME.test(s);
+// Collections can be nested, e.g. "athletes/robin-x1/sessions": an odd number of names separated by "/".
+export const validColl = (s) => typeof s === "string" && s.length <= 400 && s.split("/").length % 2 === 1 && s.split("/").every((x) => NAME.test(x));
 
 export function openStore(file) {
   let state = { collections: {} };

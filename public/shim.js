@@ -84,7 +84,7 @@
   }
   const db = Object.freeze({
     collection: collRef,
-    doc(p) { const parts = String(p).split("/"); if (parts.length !== 2) throw err("bad_request", "Use collection/document paths"); return docRef(parts[0], parts[1]); },
+    doc(p) { const parts = String(p).split("/"); if (parts.length < 2 || parts.length % 2) throw err("bad_request", "Use collection/document paths"); return docRef(parts.slice(0, -1).join("/"), parts[parts.length - 1]); },
   });
 
   // ---------- viewer ----------

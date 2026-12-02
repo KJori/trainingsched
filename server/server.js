@@ -5,7 +5,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openStore, validName } from "./store.js";
+import { openStore, validName, validColl } from "./store.js";
 import { complete, listModels, LlmError, PRESETS } from "./llm.js";
 import { normalizeImport } from "./importer.js";
 import { openSettings, SettingsError } from "./settings.js";
@@ -146,7 +146,7 @@ async function handle(req, res) {
   const m = p.match(/^\/api\/db\/([^/]+)\/([^/]+)$/);
   if (m) {
     const [c, id] = [decodeURIComponent(m[1]), decodeURIComponent(m[2])];
-    if (!validName(c) || !validName(id)) return fail(res, 400, "bad_request", "Collection and document names may only use letters, digits, - and _");
+    if (!validColl(c) || !validName(id)) return fail(res, 400, "bad_request", "Collection and document names may only use letters, digits, - and _ (collections may be nested with /)");
     if (req.method === "DELETE") { store.remove(c, id); return send(res, 200, { rev: store.rev, id, data: null }); }
     if (req.method === "PUT" || req.method === "PATCH") {
       const body = await readJson(req, 2 * 1024 * 1024);

@@ -3,7 +3,7 @@
 //  - a trainingsched export  {format:"trainingsched", collections:{...}}
 //  - a bare                  {collections:{...}}
 //  - the older run-only coaching page (collection "runs"), whose runs become sessions here.
-import { validName } from "./store.js";
+import { validName, validColl } from "./store.js";
 
 const RUN_TYPES = {
   long: { sport: "run", kind: "long" },
@@ -28,7 +28,7 @@ export function normalizeImport(file) {
   if (!src || typeof src !== "object" || Array.isArray(src)) throw new Error("No training data found in that file (it has no \"collections\").");
   const out = {}; const notes = [];
   for (const [c, docs] of Object.entries(src)) {
-    if (!validName(c) || !docs || typeof docs !== "object" || Array.isArray(docs)) { notes.push(`Skipped "${c}": not a valid collection.`); continue; }
+    if (!validColl(c) || !docs || typeof docs !== "object" || Array.isArray(docs)) { notes.push(`Skipped "${c}": not a valid collection.`); continue; }
     for (const [id, data] of Object.entries(docs)) {
       if (!validName(id) || !data || typeof data !== "object" || Array.isArray(data)) { notes.push(`Skipped ${c}/${id}: not a valid document.`); continue; }
       if (c === "runs") { (out.sessions ||= {})[id] = runToSession(data); continue; }

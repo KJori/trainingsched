@@ -186,6 +186,7 @@ table.zones{min-width:0;font-size:.88rem} table.zones td{font-family:var(--f-dat
 .goals{display:grid;gap:8px;margin:0 0 12px;padding:0;list-style:none}
 .goal{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:8px;background:var(--surface-2)}
 .goal b{display:block}
+.goal.goal-col{display:grid;gap:10px} .goal-row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start} .goal-build{display:grid;gap:10px}
 .goal span{font-size:.85rem;color:var(--muted)}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
 .tabs-bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
@@ -214,6 +215,13 @@ table.prog{min-width:520px;font-size:.9rem} table.prog tr.cur td,table.prog tr.c
 .result{padding:10px 12px;border-radius:8px;background:var(--surface-2);font-size:.9rem;line-height:1.5;border-left:4px solid var(--line);overflow-wrap:anywhere}
 .result.good{border-left-color:var(--ok)} .result.bad{border-left-color:var(--crit)} .result.meh{border-left-color:var(--warn)}
 .result small{display:block;margin-top:4px;color:var(--muted)}
+.who{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.who:empty{display:none}
+.who button{font:inherit;font-size:.85rem;font-weight:700;border-radius:999px;padding:4px 12px;border:1px solid color-mix(in srgb,var(--on-band) 35%,transparent);background:transparent;color:var(--band-muted);cursor:pointer}
+.who button.on{background:var(--on-band);color:var(--band);border-color:var(--on-band)}
+.who button:hover{color:var(--on-band)} .who button.on:hover{color:var(--band)}
+.who .add{border-style:dashed;font-weight:600}
+.who form{display:flex;gap:6px;align-items:center} .who input,.who select{width:auto;padding:4px 8px;font-size:.85rem}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -222,12 +230,13 @@ table.prog{min-width:520px;font-size:.9rem} table.prog tr.cur td,table.prog tr.c
   <div class="wrap">
     <div class="bib">
       <div>
-        <div class="label" style="color:var(--band-muted)">Ride · climb · run</div>
+        <div class="label" style="color:var(--band-muted)" id="sportsLine">Training week</div>
         <h1 id="pageTitle">%%TITLE%%</h1>
         <div class="sub" id="phaseLine">Base building · no goal set yet</div>
       </div>
       <div class="goalbox" id="goalBox"></div>
     </div>
+    <div class="who" id="who" aria-label="Profiles"></div>
     <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Connecting to the training log…</span></div>
   </div>
 </header>
@@ -323,6 +332,7 @@ table.prog{min-width:520px;font-size:.9rem} table.prog tr.cur td,table.prog tr.c
         <div class="field"><label for="lthr">Threshold HR</label><input type="number" id="lthr" min="100" max="210" step="1" placeholder="e.g. 165"></div>
         <div class="field"><label for="maxHr">Max HR</label><input type="number" id="maxHr" min="120" max="230" step="1" placeholder="e.g. 185"></div>
         <div class="field"><label for="restHr">Resting HR</label><input type="number" id="restHr" min="30" max="100" step="1" placeholder="e.g. 50"></div>
+        <div class="field"><label for="easyHr">Easy HR ceiling</label><input type="number" id="easyHr" min="100" max="210" step="1" placeholder="from zones"></div>
         <span class="note wide" id="numsNote">Saved when you leave a field. These set your zones, the targets on your week and effort estimates, and the coach uses them.</span>
       </div>
       <div class="tablewrap" id="zones" style="margin-top:12px"></div>
@@ -336,6 +346,7 @@ table.prog{min-width:520px;font-size:.9rem} table.prog tr.cur td,table.prog tr.c
           <div class="field wide"><label for="gTitle">Goal</label><input type="text" id="gTitle" placeholder="e.g. Gravel ride Schwarzwald, 7A boulder, Alpine scramble"></div>
           <div class="field"><label for="gDate">Target date</label><input type="date" id="gDate"></div>
           <div class="field"><label for="gSport">Sport</label><select id="gSport"><option value="ride">Ride</option><option value="climb">Climb</option><option value="run">Run</option><option value="mixed">Mixed / mountain</option></select></div>
+          <div class="field"><label for="gKm">Distance (km)</label><input type="number" id="gKm" min="1" max="1000" step="0.1" placeholder="for an event"></div>
           <div class="field wide"><label for="gNotes">Details</label><textarea id="gNotes" placeholder="Distance, elevation, grade, what success looks like"></textarea></div>
           <div class="row-actions wide"><button class="btn primary" type="button" id="gSave">Save goal</button><span class="err" id="gErr" hidden></span></div>
         </div>
@@ -362,7 +373,7 @@ table.prog{min-width:520px;font-size:.9rem} table.prog tr.cur td,table.prog tr.c
       <div class="panel-head"><h2 id="meTitle">You</h2></div>
       <div class="fields">
         <div class="field"><label for="meName">Name</label><input type="text" id="meName" maxlength="40" autocomplete="given-name" placeholder="First name"></div>
-        <div class="field"><label for="mePronoun">The coach says</label><select id="mePronoun"><option value="he">he / him</option><option value="she">she / her</option></select></div>
+        <div class="field"><label for="mePronoun">The coach says</label><select id="mePronoun"><option value="he">he / him</option><option value="she">she / her</option><option value="they">they / them</option></select></div>
         <div class="row-actions wide"><button class="btn primary" type="button" id="meSave">Save</button><span class="note" id="meNote"></span></div>
       </div>
     </section>
@@ -373,7 +384,7 @@ table.prog{min-width:520px;font-size:.9rem} table.prog tr.cur td,table.prog tr.c
       <div id="importBox" style="margin-top:12px" hidden></div>
     </section>
   </div>
-  <section class="panel" aria-labelledby="llmTitle">
+  <section class="panel" aria-labelledby="llmTitle" id="llmPanel">
     <div class="panel-head"><h2 id="llmTitle">Coach</h2><span class="pill" id="llmState"></span></div>
     <p class="note" style="margin:0 0 12px;max-width:72ch">The coach runs on an AI model from a provider you choose, with your own API key. Providers bill API use per request, separately from chat subscriptions such as Claude Pro or ChatGPT Plus, which don't include it. You can also run a model yourself with Ollama. The key stays on this server and is never sent to the browser or included in exports.</p>
     <div class="fields llm-fields">
@@ -400,9 +411,14 @@ table.prog{min-width:520px;font-size:.9rem} table.prog tr.cur td,table.prog tr.c
 <script>
 (() => {
 "use strict";
-const TSC=window.TS_CONFIG||(window.TS_CONFIG={}); let ATH=TSC.name||"the athlete"; let SHE=TSC.pronoun==="she";
+const TSC=window.TS_CONFIG||(window.TS_CONFIG={}); let ATH=TSC.name||"the athlete"; let PRON=normPron(TSC.pronoun);
+function normPron(x){ return x==="she"||x==="they"?x:"he"; }
+const SELF_HOSTED=!!TSC.llm; /* the self-hosted server describes its coach in TS_CONFIG; as a claude.ai page the runtime provides it */
 const PT=(strs,...vals)=>strs.reduce((a,x,i)=>a+P(x)+(i<vals.length?vals[i]:""),"");
-const P=s=>SHE?s.replace(/\b(he|He|him|his|His|himself)\b/g,w=>({he:"she",He:"She",him:"her",his:"her",His:"Her",himself:"herself"}[w])):s;
+// The coach's fixed wording is written with "he"; P() turns it into she/her or they/them (with the verbs that go with "they").
+const THEY_VERB={is:"are",was:"were",has:"have",hasn:"haven",does:"do",doesn:"don",says:"say",gives:"give",applies:"apply",accepts:"accept",wants:"want",slacks:"slack",reports:"report",pushes:"push",ignores:"ignore",feels:"feel",cuts:"cut",clicks:"click",asks:"ask",needs:"need",gets:"get",goes:"go",runs:"run",rides:"ride",trains:"train",logs:"log",skips:"skip",takes:"take",keeps:"keep",makes:"make",likes:"like",knows:"know",thinks:"think",tries:"try",uses:"use",works:"work",prefers:"prefer",climbs:"climb",races:"race",plans:"plan"};
+const P=s=>PRON==="she"?s.replace(/\b(he|He|him|his|His|himself)\b/g,w=>({he:"she",He:"She",him:"her",his:"her",His:"Her",himself:"herself"}[w]))
+  :PRON==="they"?s.replace(/\b(he|He)( (\w+))?\b/g,(m,w,sp,v)=>(w==="He"?"They":"they")+(v?" "+(THEY_VERB[v]||v):"")).replace(/\b(him|his|His|himself)\b/g,w=>({him:"them",his:"their",His:"Their",himself:"themselves"}[w])):s;
 const SPORTS = {
   ride:{label:"Ride", c:"var(--ride)", kinds:["endurance","intervals","race","test","recovery","commute"]},
   climb:{label:"Climb", c:"var(--climb)", kinds:["session","boulder","autobelay","top-rope","lead","outdoor"]},
@@ -458,47 +474,77 @@ const sportL=s=>(SPORTS[s]||SPORTS.other).label;
 
 // ---------- GPX ----------
 function haversine(a,b){const R=6371000,t=Math.PI/180;const dLat=(b.lat-a.lat)*t,dLon=(b.lon-a.lon)*t;const x=Math.sin(dLat/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
-// ---------- work intervals ----------
-// Session averages hide interval work: warm-up, recoveries and cool-down pull them down. So the hard efforts are found in the
-// 1-second power series (rides) or speed series (runs), with heart rate alongside, and the checks and the coach judge those.
-function findEfforts(v,h,minLen){ const n=v.length; if(n<600) return null;
-  const sm=new Array(n); let acc=0; for(let i=0;i<n;i++){ acc+=v[i]; if(i>=10) acc-=v[i-10]; sm[i]=acc/Math.min(i+1,10); }
-  const at=i=>sm[Math.min(n-1,i+5)]; /* trailing 10-s average, shifted to line up with the raw series */
-  const srt=sm.slice().sort((a,b)=>a-b); const lo=srt[Math.floor(n*.2)], hi=srt[Math.floor(n*.92)];
-  if(!(hi>0)||(hi-lo)/hi<0.22) return null; /* steady session: no structure to find */
-  const thr=lo+(hi-lo)*.55; const segs=[]; let st=-1, gap=0;
-  for(let i=0;i<n;i++){ if(at(i)>=thr){ if(st<0) st=i; gap=0; } else if(st>=0&&++gap>8){ segs.push([st,i-gap+1]); st=-1; gap=0; } }
-  if(st>=0) segs.push([st,n-gap]);
-  const out=[]; for(const [a,b] of segs){ const len=b-a; if(len<minLen) continue;
-    let sv=0,sh=0,nh=0,mh=0,eh=0,ne=0; for(let i=a;i<b;i++){ sv+=v[i]; if(h&&h[i]){ sh+=h[i]; nh++; if(h[i]>mh) mh=h[i]; if(i>=b-15){ eh+=h[i]; ne++; } } }
-    out.push({s:a,d:len,v:Math.round(sv/len*100)/100,hr:nh?Math.round(sh/nh):null,hrMax:mh||null,hrEnd:ne?Math.round(eh/ne):null}); }
+// ---------- efforts ----------
+// One detector for the hard parts of a session, on the most honest signal there is: power on rides, heart rate on runs
+// (pace lies on hills and trails: a climb is slow and hard), pace only when there is no heart rate. Each effort carries
+// what was done (power or pace) and how the body answered: HR at the end, the peak, and how far it came back down
+// before the next one. Averages hide all of this: warm-up and recoveries pull them down, a few climbs push them up.
+const pctl=(a,q)=>{ if(!a.length) return null; const x=a.slice().sort((m,n)=>m-n); return x[Math.min(x.length-1,Math.floor(q*(x.length-1)))]; };
+function smoothed(a,w,zeroMissing){ const n=a.length,o=new Array(n).fill(0); let sum=0,cnt=0; for(let i=0;i<n;i++){ if(!zeroMissing||a[i]>0){ sum+=a[i]; cnt++; } if(i>=w&&(!zeroMissing||a[i-w]>0)){ sum-=a[i-w]; cnt--; } o[i]=cnt?sum/cnt:0; } return o; }
+function findEfforts(sig,{h=null,v=null,hr=false,minLen=20}={}){ const n=sig.length; if(n<600) return null;
+  const w=hr?15:10, sm=smoothed(sig,w,hr), at=i=>sm[Math.min(n-1,i+(w>>1))]; /* trailing average, shifted to line up with the raw series */
+  const vals=[]; for(let i=0;i<n;i++){ const x=at(i); if(!hr||x>0) vals.push(x); } if(vals.length<300) return null;
+  let thr; if(hr){ const base=pctl(vals,.5), hi=pctl(vals,.95); if(hi-base<10) return null; thr=base+Math.max(8,(hi-base)*.5); }
+  else { const lo=pctl(vals,.2), hi=pctl(vals,.92); if(!(hi>0)||(hi-lo)/hi<0.22) return null; thr=lo+(hi-lo)*.55; } /* steady session: nothing to find */
+  const maxGap=hr?20:8, segs=[]; let st=-1,gap=0;
+  for(let i=0;i<n;i++){ if(at(i)>=thr){ if(st<0) st=i; gap=0; } else if(st>=0&&++gap>maxGap){ segs.push([st,i-gap+1]); st=-1; gap=0; } }
+  if(st>=0) segs.push([st,n-gap]); segs.forEach((x,j)=>{ if(x[1]-x[0]<minLen) segs[j]=null; }); const keep=segs.filter(Boolean);
+  const H=h||(hr?sig:null), hs=H?smoothed(H,15,true):null, hat=i=>hs[Math.min(n-1,i+7)]; const V=hr?v:sig;
+  const out=keep.map(([a,b],j)=>{ let sv=0,nv=0,sh=0,nh=0,mh=0,eh=0,ne=0;
+    for(let i=a;i<b;i++){ if(V){ sv+=V[i]; nv++; } if(H&&H[i]>0){ sh+=H[i]; nh++; if(H[i]>mh) mh=H[i]; if(i>=b-15){ eh+=H[i]; ne++; } } }
+    let rec=null; if(hs){ const lim=Math.min(n,b+150,j+1<keep.length?keep[j+1][0]:n); for(let i=b;i<lim;i++){ const x=hat(i); if(x>0&&(rec==null||x<rec)) rec=x; } }
+    return {s:a,d:b-a,v:nv?Math.round(sv/nv*100)/100:null,hr:nh?Math.round(sh/nh):null,hrMax:mh||null,hrEnd:ne?Math.round(eh/ne):null,rec:rec!=null?Math.round(rec):null}; });
   return out.length?out.slice(0,60):null; }
-// Sessions saved before efforts were stored: rebuild them from the saved power/HR profile (about 20-s resolution, so only reps of a minute or more).
-const effCache=new Map();
-function effortsOf(s){ if(s.work) return s.work; if(s.work===null) return null; /* parsed from the full file and nothing found */
-  const pr=s.profile; if(!pr||!pr.p||pr.p.length<20||(pr.x!=="min"&&!(s.durationS>0))) return null;
-  const per=pr.x==="min"?null:s.durationS/pr.p.length; /* graphs against distance: points are evenly spaced in time */
-  const key=`${s.id||s.date}:${pr.p.length}:${pr.d[pr.d.length-1]}`; if(effCache.has(key)) return effCache.get(key);
-  const v=[],h=[]; for(let i=0;i<pr.p.length;i++){ const dm=per?per/60:(i<pr.d.length-1?pr.d[i+1]-pr.d[i]:(pr.d[i]-pr.d[Math.max(0,i-1)]))||0; const k=Math.min(120,Math.round(dm*60)); for(let j=0;j<k;j++){ v.push(pr.p[i]??0); h.push(pr.h?.[i]||0); } }
-  const e=findEfforts(v,h,45); const w=e?{u:"W",e,est:true}:null; effCache.set(key,w); return w; }
-function workSet(s){ const w=effortsOf(s); if(!w||!w.e?.length) return null; let rest=w.e.slice(); const sets=[];
+// The whole-session HR picture the efforts can't give: how much of it stayed easy, and HR away from the hard parts.
+function hrDist(h,efforts){ const hv=h.filter(x=>x>0); if(hv.length<300) return null;
+  const hist=new Array(26).fill(0); for(const x of hv) hist[Math.max(0,Math.min(25,Math.floor((x-80)/5)))]++;
+  const rest=h.filter((x,i)=>x>0&&!(efforts||[]).some(e=>i>=e.s&&i<e.s+e.d+60));
+  return {hist,p50:Math.round(pctl(hv,.5)),p90:Math.round(pctl(hv,.9)),max:Math.round(pctl(hv,.995)),outside:rest.length>60?Math.round(pctl(rest,.5)):Math.round(pctl(hv,.5))}; }
+// From the 1-second series of a file: which signal to read, and the result to store with the session.
+function analyzeSeries(ser,{isRide,hasPower,hasPos}){ const hasHr=ser.h.some(x=>x>0); let u=null,e=null;
+  if(isRide&&hasPower){ u="W"; e=findEfforts(ser.p,{h:hasHr?ser.h:null}); }
+  else if(hasHr){ u="bpm"; e=findEfforts(ser.h,{hr:true,minLen:10});
+    /* heart rate decides what was hard (a fast downhill isn't, a slow climb is); where pace agrees, pace gives the exact length and speed */
+    const ep=e&&!isRide&&hasPos?findEfforts(ser.v,{h:ser.h,minLen:10}):null;
+    if(ep) for(const x of e){ const m=ep.find(y=>y.s>=x.s-60&&y.s<=x.s+x.d); if(m){ x.s=m.s; x.d=m.d; x.v=m.v; } else x.v=null; } }
+  else if(!isRide&&hasPos){ u="mps"; e=findEfforts(ser.v,{}); }
+  return {work:e?{u,e,pace:u==="bpm"&&!isRide&&hasPos}:null, hrx:hasHr?hrDist(ser.h,e):null}; }
+// Sessions saved before this: rebuild from the saved graph (a point every ~10–20 s, so only efforts of a minute or so show).
+const anCache=new Map();
+function analysisOf(s){ const pr=s.profile; if(!pr||!pr.d||pr.d.length<20) return null; const T=s.elapsedS||s.durationS; if(pr.x!=="min"&&!(T>0)) return null;
+  const key=`${s.id||s.date}:${pr.d.length}:${T}`; if(anCache.has(key)) return anCache.get(key);
+  const n=pr.d.length, per=pr.x==="min"?null:T/n, ser={p:[],h:[],v:[]};
+  for(let i=0;i<n;i++){ const dm=per?per/60:(i<n-1?pr.d[i+1]-pr.d[i]:(pr.d[i]-pr.d[Math.max(0,i-1)]))||0; const k=Math.min(120,Math.round(dm*60)); for(let j=0;j<k;j++){ ser.p.push(pr.p?.[i]??0); ser.h.push(pr.h?.[i]||0); ser.v.push(0); } }
+  const hasPower=!!pr.p, isRide=s.sport==="ride"; let r=null;
+  if(isRide&&hasPower){ const e=findEfforts(ser.p,{h:ser.h,minLen:45}); r={work:e?{u:"W",e,est:true}:null}; }
+  else if(ser.h.some(x=>x>0)&&(s.sport==="run"||isRide)){ const e=findEfforts(ser.h,{hr:true,minLen:20}); r={work:e?{u:"bpm",e,est:true}:null}; } /* distance in the graph is too coarse for pace */
+  else r={work:null};
+  r.hrx=ser.h.some(x=>x>0)?hrDist(ser.h,r.work?.e):null; if(r.hrx) r.hrx.est=true; anCache.set(key,r); return r; }
+function effortsOf(s){ if(s.work) return s.work; if(s.work===null&&s.hrx!==undefined) return null; return analysisOf(s)?.work||null; }
+function hrxOf(s){ if(s.hrx) return s.hrx; if(s.hrx===null) return null; return analysisOf(s)?.hrx||null; }
+// Group the efforts into sets (e.g. 2×10 min, then 3×3 min) by length.
+function workSet(s){ const w=effortsOf(s); if(!w||!w.e?.length) return null; let rest=w.e.slice(); const sets=[]; const val=e=>w.u==="bpm"?e.hr:e.v;
   while(rest.length&&sets.length<3){ let best=null;
     for(const base of rest){ const g=rest.filter(e=>e.d>=base.d&&e.d<=base.d*1.3); const t=g.reduce((a,e)=>a+e.d,0); if(!best||t>best.t) best={g,t}; }
     if(sets.length&&(best.t<120||(best.g.length<2&&best.t<240))) break;
-    const reps=best.g, tot=best.t, avg=reps.reduce((a,e)=>a+e.v*e.d,0)/tot; const ds=reps.map(e=>e.d).sort((a,b)=>a-b);
-    sets.push({reps,k:reps.length,dur:Math.round(ds[Math.floor(ds.length/2)]/5)*5,tot,avg,first:reps[0].s}); rest=rest.filter(e=>!reps.includes(e)); }
+    const reps=best.g, tot=best.t, avg=reps.reduce((a,e)=>a+(val(e)||0)*e.d,0)/tot; const ds=reps.map(e=>e.d).sort((a,b)=>a-b);
+    const pv=w.pace?reps.filter(e=>e.v>0):[]; const pace=pv.length?pv.reduce((a,e)=>a+e.v*e.d,0)/pv.reduce((a,e)=>a+e.d,0):null;
+    sets.push({reps,k:reps.length,dur:Math.round(ds[Math.floor(ds.length/2)]/5)*5,tot,avg,pace,first:reps[0].s}); rest=rest.filter(e=>!reps.includes(e)); }
   const main=sets[0]; sets.sort((a,b)=>a.first-b.first);
   return {...main,u:w.u,est:!!w.est,sets,all:w.e.reduce((a,e)=>a+e.d,0),others:rest.length}; }
 const clockOf=sec=>`${Math.floor(sec/60)}:${String(Math.round(sec%60)).padStart(2,"0")}`;
-const workVal=(u,x)=>u==="W"?`${Math.round(x)} W`:x>0?`${clockOf(1000/x)}/km`:"–";
-const setShort=(u,t)=>`${t.k}×${clockOf(t.dur)} @ ${workVal(u,t.avg)}`;
+const paceOf=mps=>mps>0?`${clockOf(1000/mps)}/km`:"–";
+const workVal=(u,x)=>u==="W"?`${Math.round(x)} W`:u==="bpm"?`HR ${Math.round(x)}`:paceOf(x);
+const repVal=(u,e)=>u==="W"?`${Math.round(e.v)} W`:u==="mps"?paceOf(e.v):`HR ${e.hrMax||e.hr}${e.rec?` → ${e.rec}`:""}`;
+const setShort=(u,t)=>`${t.k}×${clockOf(t.dur)} @ ${t.pace?paceOf(t.pace):workVal(u,t.avg)}`;
 function workShort(s){ const w=workSet(s); if(!w) return ""; return w.sets.map(t=>setShort(w.u,t)).join(" + "); }
 function workTxt(s){ const w=workSet(s); if(!w) return ""; const ftp=ftpOf();
   const one=t=>{ const pct=w.u==="W"&&ftp?` (${Math.round(t.avg/ftp*100)}% of FTP)`:"";
-    const each=t.k>1&&t.k<=12?`, reps ${t.reps.map(e=>w.u==="W"?Math.round(e.v):workVal(w.u,e.v).replace("/km","")).join("/")}${w.u==="W"?" W":"/km"}`:"";
-    const hs=t.reps.filter(e=>e.hrEnd||e.hr); const hr=hs.length?`, HR at the end of ${hs.length>1?`rep 1 ${hs[0].hrEnd||hs[0].hr} and the last rep ${hs[hs.length-1].hrEnd||hs[hs.length-1].hr}`:`the rep ${hs[0].hrEnd||hs[0].hr}`} (max ${Math.max(...hs.map(e=>e.hrMax||0))})`:"";
-    return `${setShort(w.u,t)}${pct}${each}${hr}`; };
-  return `${w.sets.map(one).join("; then ")}; ${Math.round(w.all/60)} min of hard efforts in all${w.others?` incl. ${w.others} other short effort${w.others>1?"s":""}`:""}${w.est?" (from the saved graph)":""}`; }
+    const each=t.k>1&&t.k<=12&&w.u!=="bpm"?`, reps ${t.reps.map(e=>w.u==="W"?Math.round(e.v):paceOf(e.v).replace("/km","")).join("/")}${w.u==="W"?" W":"/km"}`:"";
+    const hs=t.reps.filter(e=>e.hrEnd||e.hr); const hr=hs.length?`, HR at the end of ${hs.length>1?`rep 1 ${hs[0].hrEnd||hs[0].hr} and the last rep ${hs[hs.length-1].hrEnd||hs[hs.length-1].hr}`:`the rep ${hs[0].hrEnd||hs[0].hr}`} (peak ${Math.max(...hs.map(e=>e.hrMax||0))})`:"";
+    const rc=t.reps.map(e=>e.rec).filter(Boolean); const rec=rc.length?`, back down to ${rangeTxt(rc)} after`:"";
+    return `${t.k}×${clockOf(t.dur)}${t.pace?` @ ${paceOf(t.pace)}`:w.u!=="bpm"?` @ ${workVal(w.u,t.avg)}`:""}${pct}${each}${hr}${rec}`; };
+  return `${w.sets.map(one).join("; then ")}; ${Math.round(w.all/60)} min of hard efforts in all${w.others?` incl. ${w.others} other short one${w.others>1?"s":""}`:""}${w.u==="bpm"?" (found from heart rate)":""}${w.est?" (from the saved graph, ~15-s resolution)":""}`; }
 // Effort of the work itself, so a hard interval session isn't rated easy because of its averages.
 function workRpe(s){ const w=workSet(s); if(!w) return null; const ftp=ftpOf(), lt=lthrOf(), hm=hrMaxOf(); let best=null;
   for(const t of w.sets){ if(t.tot<300) continue; let r=null;
@@ -507,6 +553,22 @@ function workRpe(s){ const w=workSet(s); if(!w) return null; const ftp=ftpOf(), 
     if(mx&&lt){ const f=mx/lt; rh=f>=1.0?7:f>=0.95?6:f>=0.90?5:null; } else if(mx&&hm){ const f=mx/hm; rh=f>=0.92?7:f>=0.88?6:f>=0.84?5:null; }
     const v=r&&rh?Math.max(r,rh):(r||rh); if(v&&(!best||v>best)) best=v; }
   return best; }
+const easyCapOf=()=>+profile.easyHr||hrZ2Top();
+function minAbove(x,cap){ if(!x||!cap) return null; let t=0; for(let b=0;b<26;b++){ const lo=80+b*5; if(lo>=cap) t+=x.hist[b]; else if(lo+5>cap) t+=x.hist[b]*(lo+5-cap)/5; } return t/60; }
+const rangeTxt=a=>{ const lo=Math.min(...a), hi=Math.max(...a); return lo===hi?String(lo):`${lo}–${hi}`; };
+function hrTxt(s){ const x=hrxOf(s); if(!x) return ""; const cap=easyCapOf(); const ab=minAbove(x,cap);
+  return `HR median ${x.p50}, 90th percentile ${x.p90}, peak ${x.max}${ab!=null?`, ${Math.round(ab)} of ${Math.round(x.hist.reduce((a,b)=>a+b,0)/60)} min above the easy ceiling ${cap}`:""}${effortsOf(s)?`, HR away from the hard parts median ${x.outside}`:""}`; }
+
+// ---------- planned vs done ----------
+// Within 5% of the planned distance or time is on plan: GPS alone varies about that much. 4.8 or 5.2 km for a 5 km run is a 5 km run.
+const TOL=0.05;
+function offBy(it,ms){ if(!it||!ms?.length) return null; const km=ms.reduce((a,s)=>a+(+s.km||0),0), mn=ms.reduce((a,s)=>a+minutesOf(s),0);
+  if(+it.km&&km>0) return {d:km/it.km-1,u:"km",done:km,plan:+it.km}; if(+it.min&&mn>0) return {d:mn/it.min-1,u:"min",done:mn,plan:+it.min}; return null; }
+const onPlan=o=>!o||Math.abs(o.d)<=TOL;
+const offWord=o=>onPlan(o)?"on plan":`${Math.round(Math.abs(o.d)*100)}% ${o.d<0?"short":"long"}`;
+function plannedItemOf(s){ const wk=weekKey(s.date); const t=planFor(wk); if(!t) return null; const items=t[dow(parseDate(s.date))]||[];
+  const {res}=matchDay(items,sessions.filter(x=>x.date===s.date)); const k=res.findIndex(r=>r.some(x=>x.id===s.id)); return k>=0?items[k]:null; }
+function plannedTxt(s){ const it=plannedItemOf(s); if(!it) return ""; const o=offBy(it,[s]); return `planned ${it.km?it.km+" km":fmtMin(+it.min||0)} ${it.kind}${o?`: ${offWord(o)}`:""}`; }
 
 function parseTrack(text){
   const xml=new DOMParser().parseFromString(text,"application/xml");
@@ -564,13 +626,21 @@ function parseTrack(text){
   prof.x=hasPos?"km":"min";
   const durS=moving>0?moving:(elapsed||0); const kmh=durS?(dist/1000)/(durS/3600):0;
   const isRide=/cycl|bik|ride|velo|whoosh|zwift|rouvy/i.test(tag)||kmh>15||pwW>0; const indoor=/virtual|whoosh|zwift|rouvy|indoor/i.test(tag)||!hasPos||pwW>0; // power only comes from the home trainer
-  const effs=!hasTime?null:isRide?(pwW>0?findEfforts(ser.p,ser.h,20):null):(hasPos?findEfforts(ser.v,ser.h,20):null);
-  const work=effs?{u:isRide?"W":"mps",e:effs}:null;
-  return { work, date:hasTime?isoDate(new Date(pts[0].t)):isoDate(today()), km:hasPos?Math.round(dist/10)/100:null,
+  const {work,hrx}=hasTime?analyzeSeries(ser,{isRide,hasPower:pwW>0,hasPos}):{work:null,hrx:null};
+  return { work, hrx, date:hasTime?isoDate(new Date(pts[0].t)):isoDate(today()), km:hasPos?Math.round(dist/10)/100:null,
     durationS:durS?Math.round(durS):null, elapsedS:elapsed?Math.round(elapsed):null, elevGain:Math.round(gain), elevLoss:Math.round(loss),
     avgHr:hrW?Math.round(hrSum/hrW):null, maxHr:hrMax?Math.round(hrMax):null, avgPower:pwW?Math.round(pwSum/pwW):null, np, p20, avgCad:cadW?Math.round(cadSum/cadW):null, decoupling,
     trackName:name.slice(0,80), profile:prof, sport:isRide?"ride":"run", where:isRide?(indoor?"indoor":"outdoor"):null };
 }
+
+// ---------- profiles ----------
+// Several people can train from one page (or one server). Each profile keeps its own data under athletes/<id>/;
+// the first profile ("main") keeps the data at the top level, so a page that existed before profiles keeps working as is.
+let AID="main", athletes={}; try{ AID=localStorage.getItem("ts.profile")||"main"; }catch(_){}
+const NS=()=>AID==="main"?"":`athletes/${AID}/`;
+const C=name=>db.collection(NS()+name), D=path=>db.doc(NS()+path);
+const athleteName=id=>(athletes[id]?.name)||(id==="main"?TSC.name||"":"")||"";
+let subs=[];
 
 // ---------- state ----------
 let sessions=[], template=null, profile={}, goals=[], coaching=null, drafts=[], expanded=null;
@@ -582,19 +652,19 @@ const minutesOf=s=>s.durationS?s.durationS/60:0;
 const ftpOf=()=>+profile.ftp||0, hrMaxOf=()=>+profile.maxHr||0, lthrOf=()=>+profile.lthr||0;
 const hrZ2Top=()=>lthrOf()?Math.round(.83*lthrOf()):hrMaxOf()?Math.round(.78*hrMaxOf()):0;
 const hrRecTop=()=>lthrOf()?Math.round(.68*lthrOf()):hrMaxOf()?Math.round(.66*hrMaxOf()):0;
-const NUMS={ftp:[80,600,"FTP","W"],weight:[35,200,"Weight","kg"],lthr:[100,210,"Threshold HR","bpm"],maxHr:[120,230,"Max HR","bpm"],restHr:[30,100,"Resting HR","bpm"]};
-function dataRpe(s){ const a=avgDataRpe(s), w=workRpe(s); return a&&w?Math.max(a,w):(a||w); }
+const NUMS={ftp:[80,600,"FTP","W"],weight:[35,200,"Weight","kg"],lthr:[100,210,"Threshold HR","bpm"],maxHr:[120,230,"Max HR","bpm"],restHr:[30,100,"Resting HR","bpm"],easyHr:[100,210,"Easy HR ceiling","bpm"]};
+function dataRpe(s){ const a=avgDataRpe(s), w=(QUALITY.includes(s.kind)||effortsOf(s)?.u==="W")?workRpe(s):null; return a&&w?Math.max(a,w):(a||w); }
 function avgDataRpe(s){ const ftp=ftpOf(),hm=hrMaxOf(),m=minutesOf(s); const pw=+s.np||+s.avgPower;
   if(ftp&&pw&&m>=10){ const f=pw/ftp; return f<0.65?2:f<0.75?3:f<0.83?4:f<0.88?5:f<0.93?6:f<0.98?7:f<1.03?8:9; }
-  const lt=lthrOf(); if(lt&&+s.avgHr&&m>=10&&s.sport!=="climb"&&s.sport!=="strength"){ const f=s.avgHr/lt; return f<0.69?2:f<0.84?3:f<0.90?4:f<0.95?5:f<1.00?6:f<1.05?7:8; }
-  if(hm&&+s.avgHr&&m>=10&&s.sport!=="climb"&&s.sport!=="strength"){ const f=s.avgHr/hm; return f<0.70?2:f<0.78?3:f<0.83?4:f<0.87?5:f<0.90?6:f<0.93?7:8; }
+  const lt=lthrOf(); const ah=(steadyKinds.includes(s.kind)&&hrxOf(s)?.outside)||+s.avgHr; if(lt&&ah&&m>=10&&s.sport!=="climb"&&s.sport!=="strength"){ const f=ah/lt; return f<0.69?2:f<0.84?3:f<0.90?4:f<0.95?5:f<1.00?6:f<1.05?7:8; }
+  if(hm&&ah&&m>=10&&s.sport!=="climb"&&s.sport!=="strength"){ const f=ah/hm; return f<0.70?2:f<0.78?3:f<0.83?4:f<0.87?5:f<0.90?6:f<0.93?7:8; }
   return null; }
 const estRpe=s=>dataRpe(s)||defaultRpe(s);
 const rpeOf=s=>s.rpe||estRpe(s);
 const isCardio=s=>s.sport==="ride"||s.sport==="run"||s.sport==="other";
 const QUALITY=["intervals","race","workout","test"];
 const avgRpe=ms=>{ const m=ms.reduce((a,s)=>a+minutesOf(s),0); return Math.round(ms.reduce((a,s)=>a+rpeOf(s)*minutesOf(s),0)/Math.max(1,m)); };
-const fulfilled=(it,ms)=>ms.length>0&&!(QUALITY.includes(it.kind)&&avgRpe(ms)<=4);
+const fulfilled=(it,ms)=>ms.length>0&&!(QUALITY.includes(it.kind)&&!it.easyOk&&avgRpe(ms)<=4);
 const isRoutine=s=>s.kind==="commute"||(s.sport==="strength"&&s.kind==="mobility");
 const steadyKinds=["endurance","long","easy","short","commute","recovery"];
 function howFor(it){ if(it.how) return it.how; let h=HOW[`${it.sport}:${it.kind}`]||""; const ftp=ftpOf(),hm=hrMaxOf();
@@ -612,7 +682,7 @@ function weekStats(wk){ const o={load:0,min:0,by:{},zone:{easy:0,mod:0,hard:0},n
   for(const s of sessions){ if(weekKey(s.date)!==wk) continue; const l=loadOf(s),m=minutesOf(s); o.load+=l;o.min+=m;o.by[s.sport]=(o.by[s.sport]||0)+l;if(isCardio(s)) o.zone[zoneOf(s)]+=m;o.n++; } return o; }
 const tplDays=()=>template&&Array.isArray(template.days)&&template.days.length===7?template.days:null;
 let weekPlans={};
-const planFor=wk=>{ const o=weekPlans[String(wk)]; return o&&Array.isArray(o.days)&&o.days.length===7?o.days:progressedPlan(wk); };
+const planFor=wk=>{ const o=weekPlans[String(wk)]; return o&&Array.isArray(o.days)&&o.days.length===7?o.days:withBuild(wk,progressedPlan(wk)); };
 // Progression: 4-week cycles (3 build + 1 recovery). Intervals climb a ladder that only advances when the set was done; the long ride grows by the calendar.
 let progression=null, weekOff=0;
 const LADDER=[[3,8],[4,8],[3,12],[4,10],[3,15],[2,20],[3,20]];
@@ -631,7 +701,8 @@ function intervalItem(it,step){ const [n,m]=LADDER[step]; const rest=Math.round(
 function testItem(it){ return it.sport==="run"?{...it,kind:"test",min:45,note:"20-min time trial",prog:true,how:HOW["run:test"]}
   :{...it,kind:"test",min:60,note:"20-min FTP test",prog:true,how:HOW["ride:test"]+" Upload the TCX and the page works out the result."}; }
 function progressedPlan(wk){ const t=tplDays(); const pos=cyclePos(wk); if(!t||!pos) return t;
-  let long=null; t.forEach((items,i)=>items.forEach((it,k)=>{ if(isLongItem(it)&&(!long||+it.min>long.min)) long={i,k,min:+it.min,sport:it.sport}; }));
+  const bs=buildWeek(wk)?.g.sport; /* a build-up plans its own sport; the progression keeps the rest */
+  let long=null; t.forEach((items,i)=>items.forEach((it,k)=>{ if(isLongItem(it)&&it.sport!==bs&&(!long||+it.min>long.min)) long={i,k,min:+it.min,sport:it.sport}; }));
   const step=stepFor(wk);
   return t.map((items,i)=>items.map((it,k)=>{
     if(isQualityItem(it)) return pos.recovery?testItem(it):intervalItem(it,step);
@@ -645,6 +716,144 @@ function bestP20(days){ const now=dayNum(today()); let b=null; for(const s of se
 const daysTxt=days=>DAYS.map((d,i)=>`${d}: ${((days||[])[i]||[]).map(x=>`${x.sport} ${x.kind} ${x.min} min${x.note?" ("+x.note+")":""}${x.optional?" [optional]":""}`).join(", ")||"rest"}`).join("\n");
 const plannedMin=()=>{const t=planFor(curWeekKey()); return t?t.flat().filter(x=>!x.optional).reduce((a,x)=>a+(+x.min||0),0):0;};
 const plannedCount=()=>{const t=planFor(curWeekKey()); return t?t.flat().filter(x=>!x.optional).length:0;};
+
+// ---------- events and build-ups ----------
+// An event is a goal with a date and a distance. Switch on its build-up and the weeks up to it get targets for that
+// sport (a long, an easy and a variation run, with cutback weeks, a taper and a checkpoint), which take over that sport
+// in the usual week until the event; the week after is an easy recovery week, then the open-ended cycles carry on.
+// One build-up runs at a time. Accepted changes are kept next to the original weeks, so going back is always possible.
+const RUN_SESSIONS={
+  strides:{name:"Easy + strides",desc:"After an easy run, 4–6 × 20 s quick but relaxed, walking back in between.",easy:true},
+  freefartlek:{name:"Free fartlek",desc:"Mid easy run, pick a landmark and speed up until you reach it. As often as you like, no watch.",easy:true},
+  fartlek:{name:"Structured fartlek",desc:"6–8 × 1 min brisk / 2 min easy."},
+  shorthills:{name:"Short hills",desc:"6–8 × 30–45 s uphill at a strong effort, walk or jog back down."},
+  longhills:{name:"Long hills + downhill",desc:"5–6 × 60–90 s up, then run the descents at a controlled pace. Trains the quads for a hilly race."},
+  progression:{name:"Progression run",desc:"Start easy, run the last 2–3 km at a steady effort."},
+  tempo:{name:"Tempo",desc:"2 × 8–10 min comfortably hard (short sentences still possible), 3 min easy between."}
+};
+const r1=x=>Math.round(x*10)/10;
+const BUILD_SPORTS=["run"]; /* sports a build-up can plan; rides keep their progression for now */
+function activeBuild(){ const now=dayNum(today()); return goals.filter(g=>g.build?.on&&g.date&&Array.isArray(g.build.weeks)&&g.build.weeks.length&&dayNum(parseDate(g.date))+8>=now).sort((a,b)=>a.date<b.date?-1:1)[0]||null; }
+function buildPlanOf(g,adj){ adj=adj||g.build.adj||{}; const N=g.build.weeks.length;
+  return g.build.weeks.map((w,i)=>{ const a=adj[i+1]; const q=(!a||i===N-1)?{...w}:{...w,long:+a.long,easy:+a.easy,v:+a.v,s:RUN_SESSIONS[a.s]?a.s:w.s,note:a.note||"",adjusted:true};
+    q.wk=i+1; q.total=r1((+q.long||0)+(+q.easy||0)+(+q.v||0)); return q; }); }
+function buildWeek(wk){ const g=activeBuild(); if(!g) return null; const i=Math.round((wk-g.build.start)/7)+1, N=g.build.weeks.length; if(i<1) return null;
+  if(i<=N){ const plan=buildPlanOf(g); return {g,i,N,p:plan[i-1],race:i===N,plan}; } if(i===N+1) return {g,i,N,recovery:true}; return null; }
+function easyPace(){ const now=dayNum(today()); const p=sessions.filter(s=>s.sport==="run"&&(s.kind==="easy"||s.kind==="long")&&+s.km>1&&+s.durationS>0&&now-dayNum(parseDate(s.date))<=56).map(s=>s.durationS/s.km); return p.length>=2?pctl(p,.5):420; }
+// Lays out the weeks from the athlete's current longest run to the race. Long run up by at most 2 km on the longest of
+// the two weeks before, a cutback every 4th week, the longest run two weeks out, a taper, then race week.
+function genBuild({raceKm,N,startLong,trail}){
+  const peak=Math.max(startLong,Math.min(32,Math.round(raceKm>=20?raceKm*0.85:raceKm*1.2)));
+  const B=Math.max(1,N-2), isCut=i=>(i+1)%4===0&&i<B-2; const K=[...Array(B).keys()].filter(i=>!isCut(i)).length;
+  let step=K>1?(peak-startLong)/(K-1):0; const short=step>2; step=Math.min(2,Math.max(0,step));
+  const mid=["freefartlek","shorthills","fartlek"], late=trail?["progression","tempo","longhills","fartlek"]:["progression","tempo","fartlek","tempo"];
+  const weeks=[]; let j=0,lastFull=startLong;
+  for(let i=0;i<B;i++){ let long,note="",s;
+    if(isCut(i)){ long=Math.max(3,Math.round(lastFull*0.8)); note="cutback"; s=i<B/2?"strides":"freefartlek"; }
+    else { long=Math.round(startLong+step*j); j++; lastFull=long; s=i<3?"strides":i<B*0.45?mid[i%3]:late[i%late.length]; }
+    if(i===B-1&&B>1) note="longest run"; weeks.push({long,s,note}); }
+  const peakL=Math.max(...weeks.map(w=>w.long));
+  if(N>=3) weeks.push({long:Math.max(3,Math.round(peakL*0.6)),s:"fartlek",note:"taper"});
+  for(const w of weeks){ w.easy=Math.max(3,Math.min(12,Math.round(w.long*0.6))); w.v=Math.max(3,Math.min(10,Math.round(w.long*0.55))); }
+  weeks.push({long:0,easy:Math.max(3,Math.min(5,Math.round(raceKm*0.16))),v:Math.max(3,Math.min(6,Math.round(raceKm*0.24))),s:"strides",note:"race week"});
+  for(let i=1;i<weeks.length-1;i++){ const tot=w=>w.long+w.easy+w.v; const lim=Math.max(...weeks.slice(Math.max(0,i-3),i).map(tot))*1.15+0.5;
+    while(tot(weeks[i])>lim&&(weeks[i].easy>3||weeks[i].v>3)){ if(weeks[i].easy>=weeks[i].v&&weeks[i].easy>3) weeks[i].easy--; else weeks[i].v--; } }
+  return {weeks,short,peak:peakL}; }
+function buildItems(b){ const g=b.g, d=g.build.days||{v:1,easy:3,long:5}, pace=easyPace(), cap=easyCapOf(), trail=g.build.terrain==="trail";
+  const days=DAYS.map(()=>[]); const hr=cap?` Keep HR under ${cap}.`:"";
+  const mk=(day,kind,km,x)=>{ if(!(km>0)) return; days[day].push({sport:"run",kind,km,min:Math.max(10,Math.round(km*pace/60/5)*5),build:true,...x}); };
+  if(b.recovery){ days[d.easy].push({sport:"run",kind:"easy",min:25,build:true,note:"recovery: very easy",how:"Very easy, or skip it if you're still sore from the event."}); days[d.long].push({sport:"run",kind:"easy",min:35,build:true,note:"recovery: easy",how:"Easy and short. Next week the usual cycles pick up again."}); return days; }
+  const p=b.p, ss=RUN_SESSIONS[p.s]||RUN_SESSIONS.strides;
+  const vHow=`${ss.desc}${p.s!=="strides"?" 10 min easy warm-up first, easy jog to finish.":""} ${p.v} km in total, warm-up included.`;
+  if(b.race){ const rd=dow(parseDate(g.date)); mk(Math.min(d.v,Math.max(0,rd-3)),"workout",p.v,{note:"Easy + strides",how:"Easy, then 4–6 × 20 s strides. The last bit of sharpness; nothing hard after this.",easyOk:true});
+    mk(Math.max(0,rd-2),"easy",p.easy,{note:"shakeout",how:"Very easy, just loosening the legs. Lay out kit and race food the evening before."});
+    mk(rd,"race",+g.km,{note:g.title,how:`Start slower than feels right.${trail?" Walk the climbs, run the flats and descents.":""}${+g.km>=15?" Eat and drink from the first hour.":""}`}); return days; }
+  mk(d.v,"workout",p.v,{note:ss.name,how:vHow,easyOk:!!ss.easy});
+  mk(d.easy,"easy",p.easy,{note:"easy",how:"Slow enough to chat in full sentences. Slower is fine; don't turn it into a workout."+hr});
+  mk(d.long,"long",p.long,{note:p.note||"long run",how:`Easy, conversational pace throughout${trail?"; walk the steep climbs, as in the race":""}.${p.long>=14?" Take water and eat something every 30–40 min.":" Stop and walk if anything starts to hurt."}${hr}`});
+  return days; }
+function withBuild(wk,base){ const b=buildWeek(wk); if(!b) return base; const items=buildItems(b), sp=b.g.sport||"run";
+  return (base||DAYS.map(()=>[])).map((d,i)=>[...(d||[]).filter(it=>it.sport!==sp),...items[i]]); }
+const runKmIn=wk=>sessions.filter(s=>s.sport==="run"&&weekKey(s.date)===wk).reduce((a,s)=>a+(+s.km||0),0);
+const longestRunIn=wk=>Math.max(0,...sessions.filter(s=>s.sport==="run"&&s.kind!=="race"&&weekKey(s.date)===wk).map(s=>+s.km||0));
+const longestRunBetween=(from,to)=>Math.max(0,...sessions.filter(s=>{ const d=dayNum(parseDate(s.date)); return s.sport==="run"&&s.kind!=="race"&&d>=from&&d<to; }).map(s=>+s.km||0));
+const fmtBWeek=w=>`${r1(w.long+w.easy+w.v)} km: long ${w.long}, easy ${w.easy}, ${(RUN_SESSIONS[w.s]?.name||w.s).toLowerCase()} ${w.v}${w.note?` (${w.note})`:""}`;
+
+// Checks a suggested change against the same limits the generated weeks follow; the coach gets the reasons back.
+function validateBuild(g,list){ const cur=buildWeek(curWeekKey()); const N=g.build.weeks.length; const from=Math.max(1,cur&&cur.g.id===g.id&&!cur.recovery?cur.i:1);
+  const errs=[],clean=[],seen=new Set(); if(from>N-1) throw new Error("The build-up can no longer change: it is race week.");
+  if(!Array.isArray(list)||!list.length) throw new Error("Not shown: list at least one week.");
+  const base=g.build.weeks; const capLong=Math.max(...base.map(w=>+w.long||0),Math.round((+g.km||0)*0.9)), capEasy=Math.max(12,...base.map(w=>+w.easy||0)), capV=Math.max(10,...base.map(w=>+w.v||0));
+  for(const w of list){ const wk=Math.round(+w?.wk); if(!(wk>=from&&wk<=N-1)){ errs.push(`week ${w?.wk}: only weeks ${from}–${N-1} can change (${N} is race week)`); continue; }
+    if(seen.has(wk)){ errs.push(`week ${wk} is listed twice`); continue; } seen.add(wk);
+    const long=r1(+w.long), easy=r1(+w.easy), v=r1(+w.variation), s=String(w.session||"");
+    if(!(long>=3&&long<=capLong)) errs.push(`week ${wk}: long run must be 3–${capLong} km`); if(!(easy>=2&&easy<=capEasy)) errs.push(`week ${wk}: easy run must be 2–${capEasy} km`);
+    if(!(v>=2&&v<=capV)) errs.push(`week ${wk}: variation run must be 2–${capV} km`); if(!RUN_SESSIONS[s]) errs.push(`week ${wk}: session must be one of ${Object.keys(RUN_SESSIONS).join(", ")}`);
+    clean.push({wk,long,easy,v,s,note:String(w.note||"").trim().slice(0,40)}); }
+  if(errs.length) throw new Error("Not shown. Fix: "+errs.join("; ")+".");
+  const adj={...(g.build.adj||{})}; for(const c of clean) adj[c.wk]={long:c.long,easy:c.easy,v:c.v,s:c.s,note:c.note};
+  const plan=buildPlanOf(g,adj), now=dayNum(today()), done=longestRunBetween(now-21,now+1);
+  for(let wk=from;wk<=N-1;wk++){ const p=plan[wk-1], tag=seen.has(wk)?"":" (not in your proposal, but it follows on from it)";
+    const prev=[wk-1,wk-2].filter(x=>x>=1).map(x=>plan[x-1].long); if(prev.length&&p.long>Math.max(...prev)+2) errs.push(`week ${wk}${tag}: long run ${p.long} km is more than 2 km above the longest of the two weeks before (${Math.max(...prev)} km)`);
+    const prior=[wk-1,wk-2,wk-3].filter(x=>x>=1).map(x=>plan[x-1].total); if(prior.length&&p.total>Math.max(...prior)*1.15+0.5) errs.push(`week ${wk}${tag}: ${p.total} km in total is more than 15% above the biggest of the three weeks before (${Math.max(...prior)} km)`);
+    if(wk===from&&seen.has(wk)&&done>0&&p.long>done+2.5) errs.push(`week ${wk}: long run ${p.long} km is more than 2.5 km above the longest run in the last 3 weeks (${km1(done)} km)`); }
+  const peakL=Math.max(...plan.slice(0,N-1).map(p=>p.long)); if(N>=3&&plan[N-2].long>Math.round(peakL*0.75)) errs.push(`week ${N-1} is the taper: long run at most ${Math.round(peakL*0.75)} km`);
+  if(errs.length) throw new Error("Not shown. Fix: "+errs.join("; ")+".");
+  return {clean,plan}; }
+let buildProps=[];
+function buildTool(source,shown){ const g=activeBuild(); if(!g) return null; const cur=buildWeek(curWeekKey()), N=g.build.weeks.length, from=Math.max(1,cur&&!cur.recovery?cur.i:1);
+  return {name:"propose_build_change",
+    description:PT`Suggest changes to the ${g.title} build-up for the coming weeks (weeks ${from}–${N-1}; week ${N} is race week and fixed). ${ATH} sees a card comparing each week now and as suggested and accepts or rejects it; nothing changes until he accepts. List every week you change with all its values; weeks left out stay as they are. A new suggestion replaces any open one. The result says the card is shown, or what breaks the limits so you can fix it and call again.`,
+    inputSchema:{type:"object",required:["summary","reason","weeks"],properties:{
+      summary:{type:"string",description:"One short line: what changes, e.g. 'Repeat week 3, then rejoin the plan by week 9'"},
+      reason:{type:"string",description:"One or two sentences: why, from the logged sessions and notes"},
+      weeks:{type:"array",minItems:1,maxItems:30,items:{type:"object",required:["wk","long","easy","variation","session"],properties:{
+        wk:{type:"integer",description:`Build-up week, ${from} to ${N-1}`},long:{type:"number",description:"Long run, km"},easy:{type:"number",description:"Easy run, km"},
+        variation:{type:"number",description:"Variation run, km including warm-up"},session:{type:"string",enum:Object.keys(RUN_SESSIONS)},note:{type:"string",description:"Short label, e.g. 'repeat of week 3', 'cutback', 'hold'"}}}}}},
+    execute:(input)=>{ const {clean,plan}=validateBuild(g,input?.weeks); const now=buildPlanOf(g);
+      const prop={id:`b${Date.now().toString(36)}${Math.random().toString(36).slice(2,5)}`,goal:g.id,summary:String(input.summary||"").trim().slice(0,160),reason:String(input.reason||"").trim().slice(0,400),
+        weeks:clean,before:clean.map(c=>{ const b=now[c.wk-1]; return {wk:c.wk,long:b.long,easy:b.easy,v:b.v,s:b.s,note:b.note||""}; }),status:"open",source,createdAt:Date.now()};
+      for(const o of buildProps) if(o.status==="open"){ o.status="replaced"; saveBuildProp(o); }
+      buildProps.push(prop); saveBuildProp(prop); renderWeek(); renderGoals(); shown?.(prop);
+      const pk=plan.slice(0,N-1).reduce((a,p)=>p.long>a.long?p:a,plan[0]);
+      return PT`Shown to ${ATH} as a card with Accept and Reject on his week; nothing changes until he accepts. With this change the longest planned run is ${pk.long} km in week ${pk.wk} (event ${g.km} km in week ${N})${pk.long<(+g.km||0)*0.75?". That is short of what this distance usually needs; say so plainly if it is deliberate":""}.`; }}; }
+function saveBuildProp(p){ if(db&&canWrite) C("buildProps").doc(p.id).set({...p}).catch(()=>{}); }
+function openBuildProp(){ const g=activeBuild(); return g?buildProps.filter(p=>p.status==="open"&&p.goal===g.id).sort((a,b)=>b.createdAt-a.createdAt)[0]||null:null; }
+function buildPropHtml(){ const p=openBuildProp(); if(!p) return ""; const g=activeBuild(), now=buildPlanOf(g), can=canWrite&&db;
+  const stale=p.before.some(b=>{ const c=now[b.wk-1]; return !c||c.long!==b.long||c.easy!==b.easy||c.v!==b.v||c.s!==b.s; });
+  return `<div class="prop" style="margin-bottom:14px"><div class="panel-head" style="margin:0"><h3>Suggested change to the build-up</h3><span class="label">From the coach · ${esc(new Date(p.createdAt).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))}</span></div>
+    <p class="prop-sum"><b>${esc(p.summary)}</b></p>${p.reason?`<p class="note" style="margin:0">${esc(p.reason)}</p>`:""}
+    <div class="tablewrap"><table class="diff"><thead><tr><th class="n">Wk</th><th>Starts</th><th>Now</th><th>Suggested</th></tr></thead><tbody>${p.weeks.map(w=>{ const b=p.before.find(x=>x.wk===w.wk); return `<tr><td class="n">${w.wk}</td><td>${esc(fmtShort(fromDayNum(g.build.start+7*(w.wk-1))))}</td><td class="was">${b?esc(fmtBWeek(b)):"–"}</td><td><b>${esc(fmtBWeek(w))}</b></td></tr>`; }).join("")}</tbody></table></div>
+    ${stale?`<p class="note">The build-up has changed since this was suggested. Reject it and ask again.</p>`:""}
+    <div class="row-actions">${can?`${stale?"":`<button class="btn primary" type="button" data-bacc="${esc(p.id)}">Accept</button>`}<button class="btn" type="button" data-brej="${esc(p.id)}">Reject</button>`:`<span class="note">Accepting needs edit access.</span>`}</div></div>`; }
+async function decideBuild(id,accept,btn){ const p=buildProps.find(x=>x.id===id); const g=activeBuild(); if(!p||p.status!=="open"||!g) return; if(btn) btn.disabled=true;
+  try{ if(accept){ const adj={...(g.build.adj||{})}; for(const w of p.weeks) adj[w.wk]={long:w.long,easy:w.easy,v:w.v,s:w.s,note:w.note}; await D("goals/"+g.id).update({build:{...g.build,adj}}); g.build={...g.build,adj}; }
+    p.status=accept?"accepted":"rejected"; p.decidedAt=Date.now(); await C("buildProps").doc(p.id).set({...p}); renderAll(); }
+  catch(_){ if(btn){ btn.disabled=false; btn.textContent="Couldn't save. Try again"; } } }
+function buildTable(g,plan,{cur=null,preview=false}={}){ return `<div class="tablewrap"><table class="prog"><thead><tr><th class="n">Wk</th><th>Starts</th><th class="n">Total</th><th class="n">Long</th><th class="n">Easy</th><th>Variation</th><th>Note</th>${preview?"":`<th class="n">Logged</th>`}</tr></thead><tbody>${plan.map(p=>{ const wk=g.build.start+7*(p.wk-1); const race=p.wk===plan.length;
+    return `<tr class="${p.wk===cur?"cur":""}"><td class="n">${p.wk}</td><td>${esc(fmtShort(fromDayNum(wk)))}</td><td class="n">${race?`${p.total} + ${g.km}`:p.total}</td><td class="n">${p.long||"–"}</td><td class="n">${p.easy}</td><td>${p.v} · ${esc((RUN_SESSIONS[p.s]?.name)||p.s)}</td><td>${p.adjusted?"<b>adjusted</b>"+(p.note?" · ":""):""}${esc(p.note||"")}</td>${preview?"":`<td class="n">${wk<=curWeekKey()?km1(runKmIn(wk)):""}</td>`}</tr>`; }).join("")}</tbody></table></div>`; }
+function buildTxt(){ const g=activeBuild(); if(!g) return "(none)"; const b=buildWeek(curWeekKey()), d=g.build.days||{}, plan=buildPlanOf(g), N=plan.length;
+  const rows=plan.map(p=>{ const wk=g.build.start+7*(p.wk-1), o=g.build.weeks[p.wk-1]; const past=wk<=curWeekKey(); const done=runKmIn(wk), lg=longestRunIn(wk);
+    return `W${p.wk} (from ${isoDate(fromDayNum(wk))}): total ${p.total} km, long ${p.long}, easy ${p.easy}, variation ${p.v} ${RUN_SESSIONS[p.s]?.name||p.s}${p.note?" ["+p.note+"]":""}${p.adjusted?` (ADJUSTED; original: long ${o.long}, easy ${o.easy}, variation ${o.v} ${RUN_SESSIONS[o.s]?.name||o.s})`:""}${past?` | logged ${km1(done)} km${p.wk<N&&wk<curWeekKey()&&p.total?` (${offWord({d:done/p.total-1})})`:""}, longest run ${km1(lg)} km`:""}`; }).join("\n");
+  const log=buildProps.filter(p=>p.goal===g.id).sort((a,c)=>a.createdAt-c.createdAt).slice(-8).map(p=>`- ${isoDate(new Date(p.createdAt))} [${p.status}] ${p.summary}`).join("\n")||"(none yet)";
+  return `${g.title}: ${g.km} km ${g.sport} on ${g.date}${g.build.terrain?`, ${g.build.terrain}`:""}${g.build.fallback?`; fallback if the build goes badly: ${g.build.fallback}`:""}. ${N} weeks from ${isoDate(fromDayNum(g.build.start))}; ${b?(b.recovery?"this is the recovery week after the event":`this is week ${b.i} of ${N}`):"not started yet"}.
+Run days: variation ${DAYS[d.v??1]}, easy ${DAYS[d.easy??3]}, long ${DAYS[d.long??5]}. Distances in km. The build-up replaces the usual week's ${g.sport} sessions; everything else in the usual week stays.
+${g.build.cp?`Checkpoint: by week ${g.build.cp.wk} a long run of about ${g.build.cp.km} km done comfortably; well short of that means considering the fallback.\n`:""}${rows}
+SUGGESTED CHANGES SO FAR (yours)
+${log}`; }
+const BUILD_RULES=()=>P(`
+Build-up to an event
+- Judge the build-up week by week against its targets, including the logged km per week and longest run per week above.
+- When the log shows a shortfall (short or missed weeks, a niggle, illness, long runs not done) or overreaching (weeks well over target, high HR drift, feel dropping, load jumps), don't stop at "repeat week N" or "hold". Work out a concrete adjusted build-up for the weeks ahead that still reaches the event if that is reasonable, and suggest it with propose_build_change when you have that tool. Keep to its limits: the long run at most 2 km above the longest of the two weeks before (1 km after a niggle), weekly total at most about 15% above the biggest of the three weeks before, a cutback every 3–4 weeks, the longest run about two weeks before the event, the taper the week before, race week unchanged. Absorb a repeated or reduced week with the cutback weeks and smaller later steps, never with bigger jumps. Change only the weeks that need it, and don't change anything when the build-up still fits.
+- If the event distance can no longer be reached safely, say so plainly and recommend the fallback instead of forcing the build-up. Don't suggest the same change again right after he rejected it unless the data has changed; ask what he'd prefer instead.`);
+function buildChecks(out,now,cw){ const g=activeBuild(); if(!g) return; const b=buildWeek(cw), lb=buildWeek(cw-7);
+  if(lb&&!lb.recovery&&!lb.race){ const a=runKmIn(cw-7), t=lb.p.total; if(t){ if(a<t*0.7) out.push({lvl:"warn",t:`Last week's runs came in short: ${km1(a)} of ${t} km`,d:"Repeat last week's targets rather than jumping ahead, or ask the coach to adjust the build-up."});
+    else out.push({lvl:"ok",t:`Last week's runs: ${km1(a)} of ${t} km`,d:onPlan({d:a/t-1})?"On plan.":a>t?"A bit over: fine once, don't make it a habit.":"Close enough to carry on."}); } }
+  if(b&&!b.recovery&&!b.race){ const a=runKmIn(cw); if(b.p.total&&a>b.p.total*1.15) out.push({lvl:"warn",t:`This week's runs are over target: ${km1(a)} of ${b.p.total} km`,d:"Extra running now adds risk more than fitness."});
+    const cp=g.build.cp; if(cp&&b.i>=cp.wk&&b.i<=cp.wk+2){ const best=longestRunBetween(now-14,now+1); out.push({lvl:best>=cp.km?"ok":"warn",t:`Build-up checkpoint: longest run ${km1(best)} km`,d:best>=cp.km?`On track for ${g.title}.`:`Short of the ${cp.km} km the checkpoint asks for.${g.build.fallback?` Consider the ${g.build.fallback}, or hold and reassess in two weeks.`:" Hold and reassess in two weeks."}`}); }
+    if(b.i>=4){ let few=0; for(let w=cw-21;w<cw;w+=7){ const n=sessions.filter(s=>s.sport==="run"&&weekKey(s.date)===w).length; if(n<3) few++; } if(few) out.push({lvl:"warn",t:`Fewer than 3 runs in ${few} of the last 3 weeks`,d:"Frequency matters more than any single long run right now."}); } }
+  const lr=sessions.filter(s=>s.sport==="run"&&s.kind==="long"&&s.decoupling!=null&&now-dayNum(parseDate(s.date))<=28).sort((a,c)=>a.date<c.date?1:-1)[0];
+  if(lr) out.push({lvl:lr.decoupling>5?"warn":"ok",t:`HR drift on the last long run: ${lr.decoupling}%`,d:lr.decoupling>5?"Above 5%: the aerobic base is still catching up with this distance. Hold the long run here a week if it felt hard (hills can skew this).":"Under 5%: the aerobic base is coping with this distance."}); }
 
 // ---------- checks ----------
 function computeChecks(){
@@ -679,9 +888,13 @@ function computeChecks(){
   const fingerDays=[...new Set(recent(10).filter(s=>s.sport==="climb"||s.kind==="hangboard").map(s=>dayNum(parseDate(s.date))))].sort((a,b)=>a-b);
   for(let i=2;i<fingerDays.length;i++){ if(fingerDays[i]-fingerDays[i-2]===2){ out.push({lvl:"warn",t:"Three finger-loading days in a row",d:"Climbing or hangboarding three days running. Finger tendons adapt slower than muscles, especially after a break."}); break; } }
   // run spike
-  for(const s of recent(21).filter(x=>x.sport==="run"&&x.km)){ const d=dayNum(parseDate(s.date)); let prior=0;
+  for(const s of recent(21).filter(x=>x.sport==="run"&&x.km)){ const d=dayNum(parseDate(s.date)); let prior=0; const pi=plannedItemOf(s); if(pi&&+pi.km&&s.km<=pi.km*(1+TOL)) continue; /* following the plan's own step is not a jump */
     for(const x of sessions){ if(x.sport!=="run"||x.id===s.id) continue; const dx=dayNum(parseDate(x.date)); if(dx>=d-30&&dx<d) prior=Math.max(prior,+x.km||0); }
     if(prior>0&&s.km>prior*1.1&&s.km-prior>=1){ out.push({lvl:"warn",t:`Run jump: ${km1(s.km)} km`,d:`${Math.round((s.km/prior-1)*100)}% longer than your longest run in the 30 days before (${km1(prior)} km). Running load is what your legs are least used to.`}); break; } }
+  // easy runs: judged on HR outside short surges (climbs, a few strides), not the average
+  { const cap=easyCapOf(); if(cap){ const easyHr=s=>{ const x=hrxOf(s); return x?x.outside:s.avgHr; };
+    const hotR=recent(21).filter(s=>s.sport==="run"&&(s.kind==="easy"||s.kind==="long")&&easyHr(s)>cap).sort((a,b)=>a.date<b.date?1:-1);
+    if(hotR.length) out.push({lvl:"warn",t:`${hotR.length} easy run${hotR.length>1?"s":""} above ${cap} bpm`,d:`Latest: ${fmtDay(hotR[0].date)} at ${easyHr(hotR[0])} bpm${hrxOf(hotR[0])?" for most of the run (short surges on climbs left out)":" average"}. Slow down or walk the climbs so easy runs stay easy.`}); } }
   // running comeback: weekly running minutes
   const runMin=wk=>sessions.filter(x=>x.sport==="run"&&weekKey(x.date)===wk).reduce((a,x)=>a+minutesOf(x),0);
   const rNow=runMin(cw), rPrev=runMin(cw-7);
@@ -689,13 +902,14 @@ function computeChecks(){
   const runDays=[...new Set(recent(7).filter(x=>x.sport==="run").map(x=>dayNum(parseDate(x.date))))].sort((a,b)=>a-b);
   for(let i=1;i<runDays.length;i++){ if(runDays[i]-runDays[i-1]===1){ out.push({lvl:"warn",t:"Runs on consecutive days",d:"Leave a day between runs so tendons and bones can adapt."}); break; } }
   // last week vs structure
-  const lw=cw-7; const t=planFor(lw); if(t){ let missed=0,planned=0; t.forEach((items,i)=>{ const date=isoDate(fromDayNum(lw+i)); const {res}=matchDay(items,sessions.filter(s=>s.date===date)); items.forEach((it,k)=>{ if(it.optional) return; planned++; if(!fulfilled(it,res[k])) missed++; }); });
+  const lw=cw-7; const t=planFor(lw); if(t&&!(buildWeek(lw)&&!tplDays())){ /* a build-up without a usual week has its own km check below */ let missed=0,planned=0; t.forEach((items,i)=>{ const date=isoDate(fromDayNum(lw+i)); const {res}=matchDay(items,sessions.filter(s=>s.date===date)); items.forEach((it,k)=>{ if(it.optional) return; planned++; if(!fulfilled(it,res[k])) missed++; }); });
     if(sessions.some(s=>weekKey(s.date)===lw)){ if(missed>planned/3) out.push({lvl:"warn",t:`Last week: ${planned-missed} of ${planned} planned sessions done`,d:"If the structure keeps slipping, make it fit your real week rather than skipping parts of it."});
       else out.push({lvl:"ok",t:`Last week: ${planned-missed} of ${planned} planned sessions done`,d:"Consistency is the main thing structure buys you."}); } }
   // progression: a missed interval set repeats the step
   { const lp=cyclePos(cw-7); if(lp&&!lp.recovery&&!isIntervalDone(cw-7)){ const [n,m]=LADDER[stepFor(cw)]; out.push({lvl:"warn",t:"Last week's intervals weren't done",d:`The ladder doesn't move: ${n} × ${m} min repeats this week. The step only advances when the set is done.`}); } }
   // benchmark says FTP is set low
   { const bb=bestP20(42); if(bb&&ftpOf()&&Math.round(.95*bb.p)>=ftpOf()*1.03) out.push({lvl:"",t:"Your FTP may be set low",d:`Best 20 minutes in the last 6 weeks was ${bb.p} W (${fmtDay(bb.s.date)}), which suggests about ${Math.round(.95*bb.p)} W against ${ftpOf()} W set. See Progress.`}); }
+  buildChecks(out,now,cw);
   if(!out.some(c=>c.lvl==="warn"||c.lvl==="crit")) out.unshift({lvl:"ok",t:"Nothing to flag",d:"Load, intensity and rest look balanced."});
   const rank={crit:0,warn:1,ok:2,"":3}; return out.sort((a,b)=>rank[a.lvl]-rank[b.lvl]);
 }
@@ -707,6 +921,7 @@ function renderHeader(){
     $("goalBox").innerHTML=`<div class="big num">${d>=14?w+" wk":d+" d"}</div><div class="label">to ${esc(g.title)}</div>`;
     $("phaseLine").textContent=`Working toward ${g.title} · ${fmtShort(parseDate(g.date))}`; }
   else { $("goalBox").innerHTML=""; $("phaseLine").textContent=goals.length?"Goals logged, none dated yet · base building":"Base building · no goal set yet"; }
+  const bw=buildWeek(curWeekKey()); if(bw){ $("phaseLine").textContent=bw.recovery?`Recovering from ${bw.g.title}`:`Build-up to ${bw.g.title} · week ${bw.i} of ${bw.N}`; return; }
   const pos=cyclePos(curWeekKey()); if(pos) $("phaseLine").textContent=`${posTxt(pos)} · ${$("phaseLine").textContent.replace(/^Base building · /,"")}`;
 }
 function renderTiles(){
@@ -731,7 +946,9 @@ function renderWeek(){
   const title=weekOff===0?"This week":weekOff===1?"Next week":weekOff===-1?"Last week":`Week of ${fmtShort(ws)}`; const pos=cyclePos(cw);
   const chip=pos?`<span class="cyc">${[0,1,2,3].map(i=>`<i class="${i===3?"rec ":""}${i<=pos.week?"on":""}"></i>`).join("")}<b>${posTxt(pos)}</b></span>`:"";
   let html=`<div class="panel-head"><h2 id="weekTitle">${title}</h2><div class="wknav"><button class="btn small ghost" type="button" data-wk="-1" aria-label="Previous week" ${weekOff<=-12?"disabled":""}>‹</button>${weekOff!==0?`<button class="btn small" type="button" data-wk="0">This week</button>`:""}<button class="btn small ghost" type="button" data-wk="1" aria-label="Next week" ${weekOff>=8?"disabled":""}>›</button></div></div>
-  <div class="week-sub"><span>${fmtShort(ws)} – ${fmtShort(we)}</span>${chip}</div>`;
+  <div class="week-sub"><span>${fmtShort(ws)} – ${fmtShort(we)}</span>${chip}${(()=>{ const b=buildWeek(cw); if(!b) return ""; if(b.recovery) return `<span class="cyc"><b>Recovery week after ${esc(b.g.title)}</b></span>`;
+    return `<span class="cyc"><b>${esc(b.g.title)} · week ${b.i} of ${b.N}${b.p.note?" · "+esc(b.p.note):""}${b.p.adjusted?" · adjusted":""}</b></span><span class="num">${km1(runKmIn(cw))} / ${b.race?`${b.p.total} + ${b.g.km}`:b.p.total} km run</span>`; })()}</div>`;
+  if(weekOff===0) html+=buildPropHtml();
   if(adj&&t) html+=`<div class="adj"><span><b>${weekOff===0?"Adjusted for this week.":"This week of the plan is adjusted."}</b> ${esc(adj.summary||"")}</span>${can?`<button class="btn small ghost" type="button" data-resetweek="${cw}">Back to usual week</button>`:""}</div>`;
   if(!t){ html+=`<p class="note">No weekly structure yet. Set up your usual week under Plan: which sessions on which days, and how long.</p>
     ${can?`<button class="btn primary" type="button" id="useSuggested">Set up your week</button>`:""}`; el.innerHTML=html; return; }
@@ -742,13 +959,14 @@ function renderWeek(){
       const showHow=!done&&how&&n>=todayN&&n<=todayN+1;
       return `<div class="sess ${swapped||tooHard?"swapped":state==="done"?"done":state==="missed"?"missed":state==="opt"?"opt":""}" style="--c:${sportC(it.sport)}"${!done&&how&&!showHow?` title="${esc(how)}"`:""}>
         <span class="st">${swapped?"Easy instead":tooHard?"Too hard":state==="done"?(asKind?"Done as "+esc(asKind):"Done"):state==="opt"?"Optional":state==="missed"?"Missed":n===todayN?"Today":"Planned"}</span>
-        <b>${esc(sportL(it.sport))} · ${esc(it.kind)}</b><span class="m">${done?`${fmtMin(mins)} · RPE ${rpe}${QUALITY.includes(it.kind)&&ms.some(x=>workSet(x))?" · "+esc(workShort(ms.find(x=>workSet(x)))):""}`:`${fmtMin(+it.min||0)}${it.note?" · "+esc(it.note):""}`}</span>
+        <b>${esc(sportL(it.sport))} · ${esc(it.kind)}</b><span class="m">${done?`${it.km?(()=>{ const o=offBy(it,ms); return `${km1(o?o.done:0)} km${o&&!onPlan(o)?` of ${it.km}`:""} · `; })():""}${fmtMin(mins)} · RPE ${rpe}${QUALITY.includes(it.kind)&&ms.some(x=>workSet(x))?" · "+esc(workShort(ms.find(x=>workSet(x)))):""}`:`${it.km?`${it.km} km`:fmtMin(+it.min||0)}${it.note?" · "+esc(it.note):""}`}</span>
         ${showHow?`<span class="how">${esc(how)}</span>`:""}
         ${!done&&n<=todayN&&can?`<div class="row-actions" style="margin-top:4px"><button class="btn small" type="button" data-qdone="${i}|${k}|${date}" title="Log it with the planned time; effort is estimated">✓ Done</button><button class="btn small ghost" type="button" data-logplan="${esc(it.sport)}|${esc(it.kind)}|${date}">Details</button></div>`:""}</div>`; }).join("");
     const extras=logged.filter(s=>!used.has(s.id)).map(s=>`<div class="sess extra" style="--c:${sportC(s.sport)}"><span class="st">Extra</span><b>${esc(sportL(s.sport))} · ${esc(s.kind)}</b><span class="m">${fmtMin(minutesOf(s))} · RPE ${rpeOf(s)}</span></div>`).join("");
     return `<div class="day ${n===todayN?"today":""}"><div class="day-h"><b>${dn}</b><span>${fromDayNum(n).getDate()}</span></div>${items||(extras?"":`<div class="rest">Rest</div>`)}${extras}</div>`; }).join("")+`</div>`;
   const nxp=cyclePos(cw+7); const pi=((weekOff===0&&nxp&&!adjNext&&planFor(cw+7))||[]).flat().filter(x=>x.prog);
   if(pi.length) html+=`<div class="nextline">Next week, ${nxp.recovery?"recovery":"build "+(nxp.week+1)}: ${pi.map(x=>(x.kind==="endurance"||x.kind==="long")?`long ${x.sport==="run"?"run":"ride"} ${fmtMin(x.min)}`:esc(x.note||x.kind)).join(" · ")}${pos&&!pos.recovery&&!nxp.recovery&&!isIntervalDone(cw)?", once this week's intervals are done":""}.</div>`;
+  { const nb=buildWeek(cw+7); if(weekOff===0&&nb&&!nb.recovery&&!adjNext) html+=`<div class="nextline">Next week, ${esc(nb.g.title)} week ${nb.i}: ${nb.race?`race week, ${esc(nb.g.title)} on ${fmtDay(nb.g.date)}`:`${nb.p.total} km · long ${nb.p.long}, easy ${nb.p.easy}, ${esc((RUN_SESSIONS[nb.p.s]?.name||"").toLowerCase())} ${nb.p.v}${nb.p.note?` (${esc(nb.p.note)})`:""}`}.</div>`; }
   if(adjNext&&weekOff===0) html+=`<div class="adj next"><span><b>Next week is adjusted.</b> ${esc(adjNext.summary||"")}</span>${can?`<button class="btn small ghost" type="button" data-resetweek="${cw+7}">Undo</button>`:""}</div>`;
   el.innerHTML=html;
 }
@@ -798,7 +1016,7 @@ function renderRows(){
       <td class="notes-cell">${s.niggle?`<span class="niggle">Niggle: ${esc(s.niggle)}</span>${s.notes?" · ":""}`:""}${esc(s.notes||"")}${fbMini(s.id)}</td></tr>`;
     if(!open) return row;
     return row+`<tr class="detail"><td colspan="10"><div class="detail-grid"><div>${s.profile?profileSvg(s.profile):`<p class="note">${esc(s.notes||"No notes.")}</p>`}</div>
-      <div><dl class="kv"><dt>Time</dt><dd>${fmtDur(s.durationS)}</dd>${s.avgPower?`<dt>Avg power</dt><dd>${s.avgPower} W</dd>`:""}${s.np?`<dt>Normalized power</dt><dd>${s.np} W</dd>`:""}${p20Of(s)?`<dt>Best 20 min</dt><dd>${p20Of(s)} W</dd>`:""}${s.np&&ftpOf()?`<dt>Intensity (IF)</dt><dd>${(s.np/ftpOf()).toFixed(2)}</dd>`:""}${workSet(s)?`<dt>Work</dt><dd>${workSet(s).sets.map(t=>`${esc(setShort(workSet(s).u,t))}${workSet(s).u==="W"&&ftpOf()?` · ${Math.round(t.avg/ftpOf()*100)}% FTP`:""}${t.k>1&&t.k<=12?`<br><span class="note">${t.reps.map(e=>workVal(workSet(s).u,e.v)).join(" · ")}</span>`:""}`).join("<br>")}</dd>`:""}${s.avgCad?`<dt>Cadence</dt><dd>${s.avgCad} rpm</dd>`:""}<dt>HR avg / max</dt><dd>${s.avgHr||"–"} / ${s.maxHr||"–"}</dd>
+      <div><dl class="kv"><dt>Time</dt><dd>${fmtDur(s.durationS)}</dd>${s.avgPower?`<dt>Avg power</dt><dd>${s.avgPower} W</dd>`:""}${s.np?`<dt>Normalized power</dt><dd>${s.np} W</dd>`:""}${p20Of(s)?`<dt>Best 20 min</dt><dd>${p20Of(s)} W</dd>`:""}${s.np&&ftpOf()?`<dt>Intensity (IF)</dt><dd>${(s.np/ftpOf()).toFixed(2)}</dd>`:""}${plannedItemOf(s)?`<dt>Planned</dt><dd>${esc(plannedTxt(s).replace(/^planned /,""))}</dd>`:""}${(()=>{ const x=hrxOf(s); if(!x) return ""; const ab=minAbove(x,easyCapOf()); return `<dt>HR median / 90%</dt><dd>${x.p50} / ${x.p90}</dd>${ab!=null?`<dt>Above ${easyCapOf()}</dt><dd>${Math.round(ab)} min</dd>`:""}${effortsOf(s)?`<dt>HR away from efforts</dt><dd>${x.outside}</dd>`:""}`; })()}${workSet(s)?`<dt>Work</dt><dd>${workSet(s).sets.map(t=>`${esc(setShort(workSet(s).u,t))}${workSet(s).u==="W"&&ftpOf()?` · ${Math.round(t.avg/ftpOf()*100)}% FTP`:""}${t.k>1&&t.k<=12?`<br><span class="note">${t.reps.map(e=>repVal(workSet(s).u,e)).join(" · ")}</span>`:""}`).join("<br>")}</dd>`:""}${s.avgCad?`<dt>Cadence</dt><dd>${s.avgCad} rpm</dd>`:""}<dt>HR avg / max</dt><dd>${s.avgHr||"–"} / ${s.maxHr||"–"}</dd>
       ${s.decoupling!=null?`<dt>HR drift</dt><dd>${s.decoupling}%</dd>`:""}<dt>RPE</dt><dd>${rpeOf(s)}${s.rpe?"":" (est.)"}</dd><dt>Feel</dt><dd>${s.feel?s.feel+"/5":"–"}</dd>
       ${s.grade?`<dt>Top grade</dt><dd>${esc(s.grade)}</dd>`:""}${s.fileName?`<dt>File</dt><dd style="overflow-wrap:anywhere">${esc(s.fileName)}</dd>`:""}</dl>
       ${can?`<div class="row-actions" style="margin-top:12px"><button class="btn" data-edit="${esc(s.id)}" type="button">Edit</button><button class="btn danger" data-del="${esc(s.id)}" type="button">Delete</button></div>`:""}</div></div>${fbBlock(s.id)}</td></tr>`; }).join("");
@@ -818,9 +1036,37 @@ function renderTemplate(){
       <button class="btn small ghost" type="button" data-tpladd="${i}" style="justify-self:start">+ Add</button></div></div>`).join("")+`</div>
     <div class="row-actions" style="margin-top:10px"><button class="btn primary" type="button" id="tplSave">Save structure</button><button class="btn ghost" type="button" id="tplCancel">Cancel</button><span class="err" id="tplErr" hidden></span></div>`;
 }
-function renderGoals(){ const can=canWrite&&db; const list=[...goals].sort((a,b)=>(a.date||"9")<(b.date||"9")?-1:1);
-  $("goals").innerHTML=list.length?list.map(g=>`<li class="goal"><div><b>${esc(g.title)}</b><span>${g.date?fmtShort(parseDate(g.date))+" "+parseDate(g.date).getFullYear()+" · ":""}${esc({ride:"Ride",climb:"Climb",run:"Run",mixed:"Mixed / mountain"}[g.sport]||g.sport)}${g.notes?" · "+esc(g.notes):""}</span></div>${can?`<button class="btn small danger" type="button" data-gdel="${esc(g.id)}">Remove</button>`:""}</li>`).join(""):`<li class="note">No goals yet. Until there is one, the aim is consistency, a big easy base and climbing movement quality.</li>`;
+let buildSetup=null, buildDaysEdit=null;
+function renderGoals(){ const can=canWrite&&db; const list=[...goals].sort((a,b)=>(a.date||"9")<(b.date||"9")?-1:1); const ab=activeBuild(), now=dayNum(today());
+  $("goals").innerHTML=list.length?list.map(g=>{ const ev=BUILD_SPORTS.includes(g.sport)&&+g.km>0&&g.date&&dayNum(parseDate(g.date))>now; const on=ab&&ab.id===g.id; let extra="";
+    if(on){ const b=buildWeek(curWeekKey()); const acc=buildProps.filter(p=>p.goal===g.id&&p.status==="accepted").sort((x,y)=>(y.decidedAt||0)-(x.decidedAt||0)); const nAdj=Object.keys(g.build.adj||{}).length;
+      extra=`<div class="goal-build"><span class="cyc"><b>Build-up${b?(b.recovery?" · recovery week":` · week ${b.i} of ${b.N}`):` · starts ${esc(fmtShort(fromDayNum(g.build.start)))}`}</b></span>${buildTable(g,buildPlanOf(g),{cur:b&&!b.recovery?b.i:null})}
+        ${acc.length?`<ul class="note" style="margin:0;padding-left:1.2em">${acc.slice(0,5).map(x=>`<li>${esc(fmtShort(new Date(x.decidedAt||x.createdAt)))}: ${esc(x.summary)}</li>`).join("")}</ul>`:""}
+        <div class="note">Run days: variation ${DAYS[g.build.days?.v??1]}, easy ${DAYS[g.build.days?.easy??3]}, long ${DAYS[g.build.days?.long??5]}${can?` · <button class="btn small ghost" type="button" data-bdays="${esc(g.id)}">Change</button>`:""}</div>
+        ${buildDaysEdit===g.id?`<div class="fields">${["v","easy","long"].map(k=>`<div class="field"><label for="bd-${k}">${({v:"Variation run",easy:"Easy run",long:"Long run"})[k]}</label><select id="bd-${k}">${DAYS.map((d,i)=>`<option value="${i}" ${i===+(g.build.days?.[k]??({v:1,easy:3,long:5})[k])?"selected":""}>${d}</option>`).join("")}</select></div>`).join("")}<div class="row-actions wide"><button class="btn small primary" type="button" data-bdsave="${esc(g.id)}">Save days</button><span class="err" id="bdErr" hidden></span></div></div>`:""}
+        ${can?`<div class="row-actions">${nAdj?`<button class="btn small danger" type="button" data-breset="${esc(g.id)}">Back to the original weeks</button>`:""}<button class="btn small ghost" type="button" data-bstop="${esc(g.id)}">Stop the build-up</button></div>`:""}</div>`; }
+    else if(buildSetup&&buildSetup.goal===g.id) extra=setupHtml(g);
+    else if(ev&&can&&!ab) extra=`<div><button class="btn small" type="button" data-bsetup="${esc(g.id)}">Build up to this</button> <span class="note">Lays out the weeks to the event: long, easy and variation runs, cutbacks and a taper.</span></div>`;
+    return `<li class="goal goal-col"><div class="goal-row"><div><b>${esc(g.title)}</b><span>${g.date?fmtShort(parseDate(g.date))+" "+parseDate(g.date).getFullYear()+" · ":""}${esc({ride:"Ride",climb:"Climb",run:"Run",mixed:"Mixed / mountain"}[g.sport]||g.sport)}${g.km?` · ${g.km} km`:""}${g.notes?" · "+esc(g.notes):""}</span></div>${can?`<button class="btn small danger" type="button" data-gdel="${esc(g.id)}">Remove</button>`:""}</div>${extra}</li>`; }).join(""):`<li class="note">No goals yet. Until there is one, the aim is consistency and a big easy base. Add an event with a date and distance to build up to it.</li>`;
   $("goalAdd").hidden=!can; }
+function setupHtml(g){ const st=buildSetup; const opt=v=>DAYS.map((d,i)=>`<option value="${i}" ${i===+v?"selected":""}>${d}</option>`).join("");
+  return `<div class="goal-build"><div class="fields">
+    <div class="field"><label for="bStart">First week</label><input type="date" id="bStart" value="${esc(st.start)}"></div>
+    <div class="field"><label for="bLong">Longest run now (km)</label><input type="number" id="bLong" min="2" max="40" step="0.5" value="${st.startLong}"></div>
+    <div class="field"><label for="bTer">Terrain</label><select id="bTer"><option value="road">Road</option><option value="trail" ${st.terrain==="trail"?"selected":""}>Trail</option></select></div>
+    <div class="field"><label for="bV">Variation run</label><select id="bV">${opt(st.days.v)}</select></div>
+    <div class="field"><label for="bE">Easy run</label><select id="bE">${opt(st.days.easy)}</select></div>
+    <div class="field"><label for="bL">Long run</label><select id="bL">${opt(st.days.long)}</select></div>
+    <div class="field wide"><label for="bFb">Fallback if it goes badly (optional)</label><input type="text" id="bFb" maxlength="60" placeholder="e.g. the 13 km" value="${esc(st.fallback||"")}"></div></div>
+    ${st.err?`<p class="err">${esc(st.err)}</p>`:""}
+    ${st.preview?`${st.preview.short?`<p class="note"><b>Tight:</b> from ${st.startLong} km now, the longest run reaches only ${st.preview.peak} km before the event while keeping steps of at most 2 km. Consider a later event or the fallback.</p>`:""}${buildTable({build:{start:st.preview.start,weeks:st.preview.weeks},km:g.km},buildPlanOf({build:{weeks:st.preview.weeks,adj:{}}}),{preview:true})}`:""}
+    <div class="row-actions"><button class="btn" type="button" data-bprev="${esc(g.id)}">${st.preview?"Update the weeks":"Show the weeks"}</button>${st.preview?`<button class="btn primary" type="button" data-bstart="${esc(g.id)}">Start this build-up</button>`:""}<button class="btn ghost" type="button" data-bcancel="1">Cancel</button></div></div>`; }
+function readSetup(g){ const st=buildSetup; st.start=$("bStart").value||st.start; st.startLong=Math.max(2,+$("bLong").value||st.startLong); st.terrain=$("bTer").value; st.fallback=$("bFb").value.trim();
+  st.days={v:+$("bV").value,easy:+$("bE").value,long:+$("bL").value}; st.err=""; st.preview=null;
+  if(new Set(Object.values(st.days)).size<3){ st.err="Pick three different days."; return; }
+  const start=weekKey(st.start), N=Math.round((weekKey(g.date)-start)/7)+1;
+  if(N<4){ st.err="That leaves fewer than 4 weeks to the event; a build-up needs at least 4."; return; } if(N>30){ st.err="More than 30 weeks out: start the build-up later."; return; }
+  const r=genBuild({raceKm:+g.km,N,startLong:st.startLong,trail:st.terrain==="trail"}); st.preview={...r,start,N}; }
 function renderCoach(){ if(!coaching||!coaching.text) return; $("coachMeta").textContent=`Last notes ${new Date(coaching.createdAt).toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}, based on ${coaching.count} logged session${coaching.count===1?"":"s"}.`; $("coachOut").innerHTML=mdLite(coaching.text); }
 function mdLite(t){ const lines=String(t).split(/\r?\n/); let h="",inL=false; const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>");
   for(const raw of lines){ const l=raw.trim(); const m=l.match(/^[-*•]\s+(.*)/); if(m){ if(!inL){h+="<ul>";inL=true;} h+=`<li>${inl(m[1])}</li>`; continue; } if(inL){h+="</ul>";inL=false;} if(!l) continue; const hh=l.match(/^#+\s*(.*)/); h+=hh?`<p><b>${inl(hh[1])}</b></p>`:`<p>${inl(l)}</p>`; }
@@ -905,9 +1151,9 @@ async function saveDraft(k,btn){ const card=document.querySelector(`.draft[data-
   const km=parseFloat(d.km); const body={date:d.date,sport:d.sport,kind:d.kind,where:d.sport==="ride"?(d.where||"outdoor"):null,durationS:dur,
     km:km>0?Math.round(km*100)/100:null,elevGain:num(d.elevGain),avgHr:num(d.avgHr),avgPower:d.sport==="ride"?num(d.avgPower):null,np:d.sport==="ride"?(d.np??null):null,p20:d.sport==="ride"?(d.p20??null):null,avgCad:d.avgCad??null,rpe:rpe>=1&&rpe<=10?rpe:null,
     feel:d.feel?+d.feel:null,niggle:String(d.niggle||"").trim().slice(0,200),notes:String(d.notes||"").trim().slice(0,1500),grade:d.sport==="climb"?String(d.grade||"").trim().slice(0,40):null,
-    elevLoss:d.elevLoss??null,maxHr:d.maxHr??null,decoupling:d.decoupling??null,elapsedS:d.elapsedS??null,fileName:d.fileName||null,profile:d.profile||null,work:d.work??null};
+    elevLoss:d.elevLoss??null,maxHr:d.maxHr??null,decoupling:d.decoupling??null,elapsedS:d.elapsedS??null,fileName:d.fileName||null,profile:d.profile||null,work:d.work??null,hrx:d.hrx??null};
   err.hidden=true; btn.disabled=true; btn.textContent="Saving…"; const id=d.editingId||`${body.date}-${Math.random().toString(36).slice(2,8)}`; const ex=sessions.find(x=>x.id===id);
-  try{ await db.collection("sessions").doc(id).set({...body,createdAt:ex?.createdAt||Date.now(),updatedAt:Date.now()}); drafts=drafts.filter(x=>x.key!==k); renderDrafts();
+  try{ await C("sessions").doc(id).set({...body,createdAt:ex?.createdAt||Date.now(),updatedAt:Date.now()}); drafts=drafts.filter(x=>x.key!==k); renderDrafts();
     if(!d.editingId&&!isRoutine(body)){ fbBodies[id]={id,...body}; fbRecent.push(id); requestFeedback(id,"short"); } }
   catch(e){ btn.disabled=false; btn.textContent=d.editingId?"Save changes":"Save session"; err.textContent=e?.code==="invalid_argument"?"Saving was refused. You need edit access to this page.":e?.code==="quota_exceeded"?"The log is full. Delete old sessions to make room.":"Couldn't save just now. Try again in a moment."; err.hidden=false; } }
 async function handleFiles(files){ $("fileErr").hidden=true; const errs=[];
@@ -923,14 +1169,14 @@ async function handleFiles(files){ $("fileErr").hidden=true; const errs=[];
 
 // ---------- coaching ----------
 let coachCtl=null;
-function coachPrompt(){
+function coachPrompt(tools){
   return `${coachContext()}
 
-${COACH_RULES()}
-
+${COACH_RULES()}${activeBuild()?BUILD_RULES():""}
+${tools?`\nIf the coming weeks of the build-up should change, call propose_build_change once before writing, then mention the suggestion in one sentence under **This week** (the card shows the table, so don't repeat it).\n`:""}
 ${PT`Write short coaching notes addressed to him ("you"). Plain text, no headings or tables. Use three labelled parts, each starting with the label in **bold** on its own line: **How it's going**, **This week**, **Watch for**. Each part is at most 2 short sentences or 3 short "- " bullets. Say only what matters most; skip anything he can read off the page himself, no restating of totals, no preamble or sign-off. Be specific to his sessions and notes; do not invent sessions. Never advise training through pain; for pain that persists, suggest a physiotherapist. Under 140 words.`}`;
 }
-function sessDesc(s){ return `${s.date} ${DAYS[dow(parseDate(s.date))]} ${s.sport}/${s.kind}${s.where?"/"+s.where:""}: ${fmtMin(minutesOf(s))}${s.km?`, ${km1(s.km)} km`:""}${s.elevGain?`, ${s.elevGain} m+`:""}, RPE ${rpeOf(s)}${s.rpe?"":" (est)"}${s.avgHr?`, HR ${s.avgHr}`:""}${s.avgPower?`, avg ${s.avgPower} W`:""}${s.np?`, NP ${s.np} W`:""}${p20Of(s)?`, best 20 min ${p20Of(s)} W`:""}${s.np&&ftpOf()?`, IF ${(s.np/ftpOf()).toFixed(2)}`:""}${workSet(s)?`, WORK: ${workTxt(s)}`:""}${s.avgCad?`, cad ${s.avgCad}`:""}${s.decoupling!=null&&steadyKinds.includes(s.kind)?`, HR drift ${s.decoupling}%`:""}${s.grade?`, top ${s.grade}`:""}, feel ${s.feel||"?"}/5${s.niggle?", NIGGLE: "+s.niggle:""}${s.notes?", notes: "+s.notes:""}${s.quick?" [quick]":""}`; }
+function sessDesc(s){ return `${s.date} ${DAYS[dow(parseDate(s.date))]} ${s.sport}/${s.kind}${s.where?"/"+s.where:""}: ${fmtMin(minutesOf(s))}${s.km?`, ${km1(s.km)} km`:""}${s.elevGain?`, ${s.elevGain} m+`:""}, RPE ${rpeOf(s)}${s.rpe?"":" (est)"}${s.avgHr?`, HR ${s.avgHr}`:""}${s.avgPower?`, avg ${s.avgPower} W`:""}${s.np?`, NP ${s.np} W`:""}${p20Of(s)?`, best 20 min ${p20Of(s)} W`:""}${s.np&&ftpOf()?`, IF ${(s.np/ftpOf()).toFixed(2)}`:""}${workSet(s)?`, ${QUALITY.includes(s.kind)?"WORK":"EFFORTS (on easy and long sessions usually climbs or surges)"}: ${workTxt(s)}`:""}${s.avgCad?`, cad ${s.avgCad}`:""}${s.decoupling!=null&&steadyKinds.includes(s.kind)?`, HR drift ${s.decoupling}%`:""}${plannedTxt(s)?`, ${plannedTxt(s)}`:""}${(s.sport==="run"||s.sport==="ride")&&hrTxt(s)?`; ${hrTxt(s)}`:""}${s.grade?`, top ${s.grade}`:""}, feel ${s.feel||"?"}/5${s.niggle?", NIGGLE: "+s.niggle:""}${s.notes?", notes: "+s.notes:""}${s.quick?" [quick]":""}`; }
 function coachContext(){
   const cw=curWeekKey(); const t=tplDays(); const now=dayNum(today());
   const tplTxt=t?DAYS.map((d,i)=>`${d}: ${(t[i]||[]).map(x=>`${x.sport} ${x.kind} ${x.min} min${x.note?" ("+x.note+")":""}${x.optional?" [optional]":""}`).join(", ")||"rest"}`).join("\n"):"(no weekly structure set)";
@@ -957,6 +1203,9 @@ ${tplTxt}
 
 PROGRESSION
 ${progTxt()}
+
+EVENT BUILD-UP
+${buildTxt()}
 
 THIS WEEK'S ACTUAL PLAN${weekPlans[String(cw)]?` (adjusted by hand: ${weekPlans[String(cw)].summary||"no reason given"})`:""}
 ${daysTxt(planFor(cw))}
@@ -992,7 +1241,9 @@ The line you never cross
 Reading the data
 - For interval, workout, race and test sessions, judge the work intervals (WORK in the log), not the session averages. Average power, NP, IF and average HR include warm-up, recoveries and cool-down, so a hard interval session always has modest averages. Never call a session easy, slack or "ridden easy" because of its averages when the work intervals were on target.
 - Compare the work with what was planned that day: number and length of reps, power or pace against the target and % of FTP, and how heart rate climbed from the first rep to the last. Rising HR at steady power over the reps is the sign of a set that was hard enough. Fading power in the last reps means it was at the limit.
-- An estimated RPE (est) on an interval session already counts the work intervals. If a quality session has no WORK data (no power or speed in the file, or logged with one tap), say you can't judge the intensity instead of assuming it was easy.
+- An estimated RPE (est) on an interval session already counts the work intervals. If a quality session has no WORK data (no power, pace or heart rate in the file, or logged with one tap), say you can't judge the intensity instead of assuming it was easy.
+- Efforts found from heart rate (runs, rides without power) mark where he worked hard and how far HR came back down between them. On a variation run or interval session those HR peaks are the point: judge whether they stayed controlled (well under his max, not creeping up rep after rep) and whether HR recovered in between. Never call such a session too hard because of its average HR or a few short spikes. On easy and long sessions the efforts are usually climbs or surges; judge those sessions by the time above the easy ceiling and the HR away from the hard parts, not by the average.
+- Planned against done: a session within 5% of its planned distance or time is on plan, and each session line says so (GPS alone varies that much). Treat it as done exactly as planned: never call it short, long, slightly over or under, and don't mention the difference. Only bigger deviations count, and only when they matter.
 
 Tone
 - Direct, specific, plain. Lead with the most important thing, including when it is unwelcome. No flattery, no cheerleading, no softening a problem into a compliment, no hedging everything.
@@ -1010,9 +1261,10 @@ His situation
 - When the data is too thin to judge, say so.
 `);
 async function runCoach(){ if(!sample) return; const btn=$("coachBtn"),stop=$("coachStop"),out=$("coachOut"); coachCtl=new AbortController(); btn.disabled=true; stop.hidden=false; out.innerHTML=`<p class="note">Thinking…</p>`;
-  try{ const {text,truncated}=await sample(coachPrompt(),{signal:coachCtl.signal,cache:false,onText:({text})=>{out.innerHTML=mdLite(text);}});
+  try{ const bt=toolsOk&&canWrite&&db?buildTool("notes"):null; const o={signal:coachCtl.signal,cache:false,onText:({text})=>{out.innerHTML=mdLite(text);}}; if(bt) o.tools=[bt];
+    const {text,truncated}=await sample(coachPrompt(!!bt),o);
     out.innerHTML=mdLite(text)+(truncated?`<p class="note">Cut short. Ask again for the rest.</p>`:""); coaching={text,createdAt:Date.now(),count:sessions.length}; renderCoach();
-    if(db&&canWrite){ try{ await db.doc("coaching/latest").set(coaching); }catch(_){} } }
+    if(db&&canWrite){ try{ await D("coaching/latest").set(coaching); }catch(_){} } }
   catch(e){ if(e?.code==="cancelled"){ out.innerHTML=e.text?mdLite(e.text):""; if(!e.text) renderCoach(); }
     else if(["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed"].includes(e?.code)) hideCoach();
     else if(e?.code==="rate_limited") out.innerHTML=(e.text?mdLite(e.text):"")+`<p class="err">The coach is busy right now. Try again in a few minutes.</p>`;
@@ -1041,7 +1293,7 @@ async function genFeedback(id,mode){
     : PT`He logged this session:\n${sessDesc(s)}\n\nYour short take was: "${short}"\n\nNow give fuller feedback on this session: effort against the plan, what the numbers or his notes say, recovery, and what to do next. Up to 4 short "- " bullets, under 130 words. Don't repeat the short take. No preamble.`;
   try{ const r=await sample(`${coachContext()}\n\n${COACH_RULES()}\n\n${task}`,{cache:false,onText:({text})=>{ fb[id]={...fb[id],[mode]:text}; renderFb(); }});
     const text=r.truncated?r.text.trimEnd()+" …":r.text; fb[id]={...fb[id],[mode]:text,busy:null};
-    if(db&&canWrite){ try{ await db.doc("sessions/"+id).update(mode==="short"?{coachShort:text,coachAt:Date.now()}:{coachLong:text}); }catch(_){} } }
+    if(db&&canWrite){ try{ await D("sessions/"+id).update(mode==="short"?{coachShort:text,coachAt:Date.now()}:{coachLong:text}); }catch(_){} } }
   catch(e){ if(e?.code==="not_granted"||e?.code==="sampling_disabled") sample=null;
     fb[id]={...fb[id],busy:null,[mode]:e?.text||fb[id]?.[mode]||"",err:e?.code==="rate_limited"?"The coach is busy right now. Try again in a few minutes.":"Couldn't get feedback just now. Try again."}; }
   renderFb(); }
@@ -1065,8 +1317,8 @@ function proposalHtml(p){ if(!p) return ""; let body="";
   return `<div class="prop ${p.status}" data-pid="${p.id}"><span class="fb-l">${esc(title)}</span><p class="prop-sum">${esc(p.summary)}</p>${body}${p.err?`<p class="err">${esc(p.err)}</p>`:""}<div class="row-actions">${act}</div></div>`; }
 function refreshProp(p){ const el=document.querySelector(`.prop[data-pid="${p.id}"]`); if(el) el.outerHTML=proposalHtml(p); }
 async function applyProposal(id){ const p=proposals.find(x=>x.id===id); if(!p||p.status!=="pending"||!db) return; p.status="busy"; p.err=""; refreshProp(p);
-  try{ if(p.type==="plan"){ if(p.scope==="structure") await saveTemplate(p.days); else await db.doc("weekPlans/"+p.wk).set({days:p.days,summary:p.summary,updatedAt:Date.now()}); }
-    else await db.doc("config/profile").update(p.nums);
+  try{ if(p.type==="plan"){ if(p.scope==="structure") await saveTemplate(p.days); else await D("weekPlans/"+p.wk).set({days:p.days,summary:p.summary,updatedAt:Date.now()}); }
+    else await D("config/profile").update(p.nums);
     p.status="applied"; }catch(_){ p.status="pending"; p.err="Couldn't apply that. Try again."; }
   refreshProp(p); }
 const chatTurns=()=>turns.filter(t=>t.role==="user"||t.role==="assistant");
@@ -1077,7 +1329,7 @@ async function compactChat(){ if(!sample||askCtl||chatTurns().length<2) return; 
   const lines=turns.map(t=>t.role==="user"?`ATHLETE: ${t.content}`:t.role==="assistant"?`COACH: ${t.content}`:t.role==="summary"?`EARLIER SUMMARY:\n${t.content}`:(()=>{ const p=proposals.find(x=>x.id===t.pid); return p?`COACH PROPOSAL (${p.type==="plan"?p.scope.replace("_"," "):"numbers"}; ${p.status==="busy"?"pending":p.status}): ${p.summary}`:""; })()).filter(Boolean).join("\n\n");
   try{ const {text}=await sample(PT`Below is a chat between ${ATH}, an amateur athlete, and his training coach. Compact it into a summary the coach will read instead of the full chat when the conversation continues.\n\nKeep only what still matters: what he asked for, what was advised or decided, each proposal and whether it was applied, discarded or is still pending, anything he said about how he feels, his availability or constraints, and open questions. Leave out pleasantries and anything already settled that no longer matters.\n\nWrite up to 6 short "- " bullets, under 110 words, no preamble.\n\nCHAT\n${lines}`,{signal:askCtl.signal,cache:false,modelTier:"quick"});
     const keep=turns.filter(t=>t.role==="proposal"&&proposals.find(p=>p.id===t.pid)?.status==="pending");
-    proposals=proposals.filter(p=>p.status==="pending"); turns=[{role:"summary",content:text},...keep]; renderThread(); }
+    proposals=proposals.filter(p=>p.status==="pending"); turns=[{role:"summary",content:text},...keep]; renderThread(); saveChat(); }
   catch(e){ if(e?.code!=="cancelled"){ $("askErr").textContent=e?.code==="rate_limited"?"The coach is busy right now. Try compacting again in a few minutes.":"Couldn't compact just now. The conversation is unchanged."; $("askErr").hidden=false; } }
   finally{ askCtl=null; btn.disabled=false; btn.textContent="Compact"; $("askBtn").disabled=false; } }
 function coachTools(wk,newP,box){ const add=p=>{ proposals.push(p); newP.push(p); box.insertAdjacentHTML("beforeend",proposalHtml(p)); return PT`Shown to ${ATH} as a card with Apply and Discard. Nothing is changed until he clicks Apply.`; };
@@ -1091,9 +1343,14 @@ function coachTools(wk,newP,box){ const add=p=>{ proposals.push(p); newP.push(p)
        return add({id:"p"+(++pseq),type:"plan",scope,wk:pw,days:cleanDays(input.days),before:DAYS.map((_,i)=>fmtItems(base?.[i])),summary:String(input.summary||"").slice(0,200),status:"pending"}); }},
     {name:"propose_numbers",description:PT`Show ${ATH} a proposed update to his training numbers as a card he can Apply or Discard. Fields: ftp (W), weight (kg), lthr (threshold heart rate), maxHr, restHr. Include only fields that change. Returns a confirmation that the card is shown.`,
      inputSchema:{type:"object",required:["reason"],properties:{ftp:{type:"number"},weight:{type:"number"},lthr:{type:"number"},maxHr:{type:"number"},restHr:{type:"number"},reason:{type:"string",description:"One short line: why"}}},
-     execute:(input)=>add({id:"p"+(++pseq),type:"numbers",nums:cleanNums(input),before:{...profile},summary:String(input?.reason||"").slice(0,200),status:"pending"})}
+     execute:(input)=>add({id:"p"+(++pseq),type:"numbers",nums:cleanNums(input),before:{...profile},summary:String(input?.reason||"").slice(0,200),status:"pending"})},
+    ...[buildTool("chat",p=>chatBuildMade.push(p))].filter(Boolean)
   ]; }
-async function ask(q){
+let chatBuildMade=[];
+// The chat is kept per profile (questions, answers and the compacted summary; proposal cards are one-off).
+let chatLoaded=false;
+function saveChat(){ if(!db||!canWrite) return; D("coaching/chat").set({turns:turns.filter(t=>t.role==="user"||t.role==="assistant"||t.role==="summary").slice(-40).map(t=>({role:t.role,content:String(t.content).slice(0,6000)})),updatedAt:Date.now()}).catch(()=>{}); }
+async function ask(q){ const myAid=AID;
   if(!sample||askCtl) return; turns.push({role:"user",content:q}); renderThread();
   const bubble=document.createElement("div"); bubble.className="a"; bubble.innerHTML=`<p class="note">Thinking…</p>`; const box=document.createElement("div"); box.className="thread";
   $("thread").append(bubble,box); askCtl=new AbortController(); $("askBtn").disabled=true;
@@ -1102,21 +1359,21 @@ async function ask(q){
   const earlier=chatSummary()?`\n\nEARLIER IN THIS CHAT (compacted summary)\n${chatSummary()}`:"";
   const props=proposals.length?`\n\nPROPOSALS ALREADY MADE IN THIS CHAT\n${proposals.map(p=>`- ${p.type==="plan"?p.scope:"numbers"}: ${p.summary} -> ${p.status}`).join("\n")}`:"";
   const toolRules=useTools?PT`\n\nYou can change his plan or numbers only by proposing it with your tools; he applies or discards each proposal himself. When he asks for a change, judge it before you propose anything; do not just do what he says. If it is sensible or he has a real reason (illness, pain, travel, work, real fatigue), propose it with propose_plan_change without making him feel guilty. If it is slacking (dropping or softening a session for convenience or mood), say so directly and propose the smallest version still worth doing instead; if he then insists, it is his training: propose what he asked and state plainly what he gives up. If it is too much (more load or intensity than is safe, hard days back to back, training on a niggle), do not propose it; propose the safe version and tell him why. Use this_week or next_week for one-off adjustments and structure only when his usual week should change. Keep the fixed constraints from his background and usual week (days he can't train, fixed sessions such as races or club nights) unless he says otherwise. Use propose_numbers when he gives new test results or the data clearly shows a number is off, and say why. After proposing, say in one sentence what the card changes. Never say a change has been applied.`:"";
-  const lead={role:"user",content:`${coachContext()}\n\n${COACH_RULES()}${plans}${earlier}${props}${toolRules}\n\n${P("He will now talk to you. Answer as his coach:")} direct and honest, 2–5 short sentences or up to 4 "- " bullets, specific to his data and structure. If the answer depends on something he hasn't logged or told you, say what you'd need. No preamble.`};
+  const lead={role:"user",content:`${coachContext()}\n\n${COACH_RULES()}${activeBuild()?BUILD_RULES():""}${plans}${earlier}${props}${toolRules}\n\n${P("He will now talk to you. Answer as his coach:")} direct and honest, 2–5 short sentences or up to 4 "- " bullets, specific to his data and structure. If the answer depends on something he hasn't logged or told you, say what you'd need. No preamble.`};
   const done=()=>newP.forEach(p=>turns.push({role:"proposal",pid:p.id}));
-  try{ const opts={signal:askCtl.signal,cache:false,onText:({text})=>{ bubble.innerHTML=mdLite(text); }}; if(useTools) opts.tools=coachTools(wk,newP,box);
+  chatBuildMade=[]; try{ const opts={signal:askCtl.signal,cache:false,onText:({text})=>{ bubble.innerHTML=mdLite(text); }}; if(useTools) opts.tools=coachTools(wk,newP,box);
     const hist=chatTurns().slice(-12); while(hist.length&&hist[0].role!=="user") hist.shift();
     const msgs=[]; for(const t of hist){ const last=msgs[msgs.length-1]; if(last&&last.role===t.role) last.content+="\n\n"+t.content; else msgs.push({role:t.role,content:t.content}); }
     msgs[0]={role:"user",content:`${lead.content}\n\nHIS MESSAGE\n${msgs[0].content}`};
     const {text}=await sample(msgs,opts);
-    turns.push({role:"assistant",content:text}); done(); renderThread(); }
+    turns.push({role:"assistant",content:text+(chatBuildMade.length?`\n\n→ Suggested change to the build-up: **${chatBuildMade[chatBuildMade.length-1].summary}**. It is on the Week view to accept or reject.`:"")}); done(); renderThread(); }
   catch(e){ if(e?.text) turns.push({role:"assistant",content:e.text}); done(); renderThread();
     if(e?.code==="tools_unavailable") toolsOk=false;
     if(e?.code==="not_granted"||e?.code==="sampling_disabled"){ $("askForm").hidden=true; }
     else if(e?.code!=="cancelled"){ const n=document.createElement("p"); n.className="err"; n.textContent=e?.code==="rate_limited"?"The coach is busy right now. Try again in a few minutes.":e?.code==="tools_unavailable"?"Plan changes aren't available in this view. Ask again for advice only.":"That answer was interrupted. Ask again."; $("thread").appendChild(n); } }
-  finally{ askCtl=null; $("askBtn").disabled=false; } }
+  finally{ askCtl=null; $("askBtn").disabled=false; if(myAid===AID) saveChat(); } }
 $("askForm").addEventListener("submit",e=>{ e.preventDefault(); const q=$("askIn").value.trim(); if(!q) return; $("askIn").value=""; ask(q); });
-$("askClear").addEventListener("click",()=>{ askCtl?.abort(); turns=[]; proposals=[]; renderThread(); });
+$("askClear").addEventListener("click",()=>{ askCtl?.abort(); turns=[]; proposals=[]; renderThread(); saveChat(); });
 $("askCompact").addEventListener("click",compactChat);
 
 // ---------- export / import ----------
@@ -1124,14 +1381,36 @@ let pendingImport=null;
 function renderDataCount(){ const el=$("dataCount"); if(!el) return; const ds=sessions.map(s=>s.date).filter(Boolean).sort();
   el.textContent=ds.length?`${sessions.length} session${sessions.length===1?"":"s"} · ${fmtShort(parseDate(ds[0]))} ${parseDate(ds[0]).getFullYear()} – ${fmtShort(parseDate(ds[ds.length-1]))} ${parseDate(ds[ds.length-1]).getFullYear()}`:"No sessions yet"; }
 function importBox(html){ const el=$("importBox"); el.hidden=!html; el.innerHTML=html||""; }
-async function postImport(body){ const r=await fetch("api/import",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}); const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.message||`Import failed (${r.status})`); return j; }
-const countsTxt=c=>Object.entries(c).map(([k,v])=>`${v} ${({sessions:"sessions",config:"settings",goals:"goals",weekPlans:"adjusted weeks",coaching:"coach notes"})[k]||k}`).join(", ");
+// As a claude.ai page there is no server: export reads every collection of every profile and saves the file through
+// the page's downloads; import writes the documents one by one (adding, never deleting).
+const DATA_COLLS=["sessions","config","goals","coaching","weekPlans","buildProps"];
+async function readAllData(){ const out={}; const add=async path=>{ try{ const sn=await db.collection(path).get(); if(sn.docs.length){ out[path]={}; sn.docs.forEach(d=>{ out[path][d.id]=d.data(); }); } }catch(_){} };
+  await add("athletes"); const ids=Object.keys(out.athletes||{}).filter(k=>k!=="main");
+  for(const c of DATA_COLLS){ await add(c); for(const id of ids) await add(`athletes/${id}/${c}`); }
+  return {format:"trainingsched",version:1,exportedAt:new Date().toISOString(),collections:out}; }
+function normalizeLocal(file){ const src=file&&typeof file==="object"?file.collections:null; if(!src||typeof src!=="object") throw new Error("That file has no training data in it.");
+  const out={}, counts={}, ok=/^[A-Za-z0-9_-]{1,100}$/, notes=[]; const put=(c,id,d)=>{ (out[c]||={})[id]=d; counts[c]=(counts[c]||0)+1; };
+  for(const [c,docs] of Object.entries(src)){ const parts=c.split("/"); if(parts.length%2!==1||!parts.every(x=>ok.test(x))||!docs||typeof docs!=="object"){ notes.push(`Skipped "${c}".`); continue; }
+    if(parts[parts.length-1]==="runs"){ const to=[...parts.slice(0,-1),"sessions"].join("/"); for(const [id,r] of Object.entries(docs)){ if(!ok.test(id)||!r) continue; const {type,...rest}=r; const [sport,kind]={long:["run","long"],easy:["run","easy"],variation:["run","workout"],race:["run","race"],ride:["ride","endurance"]}[type]||["other","other"]; put(to,id,{...rest,sport,kind,where:rest.where??null}); } notes.push("Runs from the run-only page become run sessions."); continue; }
+    for(const [id,d] of Object.entries(docs)){ if(ok.test(id)&&d&&typeof d==="object"&&!Array.isArray(d)) put(c,id,d); } }
+  if(!Object.keys(out).length) throw new Error("Nothing in that file could be imported."); return {collections:out,counts,notes:[...new Set(notes)]}; }
+// A one-person export brought into another profile goes under that profile.
+function forProfile(file){ const cols=file?.collections; if(!cols||AID==="main"||Object.keys(cols).some(k=>k.startsWith("athletes"))) return file; const o={}; for(const [k,v] of Object.entries(cols)) o[NS()+k]=v; return {...file,collections:o}; }
+async function postImport(body){ if(!SELF_HOSTED){ const n=normalizeLocal(body.file); if(body.dryRun) return n; let i=0; const total=Object.values(n.counts).reduce((a,b)=>a+b,0);
+    for(const [c,docs] of Object.entries(n.collections)) for(const [id,d] of Object.entries(docs)){ await db.doc(`${c}/${id}`).set(d); if(++i%10===0) importBox(`<p class="note">Importing… ${i} of ${total}</p>`); } return n; }
+  const r=await fetch("api/import",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}); const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.message||`Import failed (${r.status})`); return j; }
+const countsTxt=c=>{ const m={}; for(const [k,v] of Object.entries(c)){ const last=k.split("/").pop(); m[last]=(m[last]||0)+v; } return Object.entries(m).map(([k,v])=>`${v} ${({sessions:"sessions",config:"settings",goals:"goals and events",weekPlans:"adjusted weeks",coaching:"coach notes",athletes:"profiles",buildProps:"build-up suggestions"})[k]||k}`).join(", "); };
+$("exportBtn").addEventListener("click",async e=>{ if(SELF_HOSTED) return; e.preventDefault(); const b=e.currentTarget; if(!db) return; b.textContent="Collecting…";
+  try{ const exp=await readAllData(); const dl=await claude.use("downloads"); if(!dl) throw new Error("This view can't save files. Open the page in a browser to export.");
+    await dl.save({filename:`training-${isoDate(today())}.json`,data:JSON.stringify(exp,null,1)}); b.textContent="Exported"; }
+  catch(err){ b.textContent="Export everything"; importBox(`<p class="err">${esc(err?.code==="declined"?"Export cancelled.":err?.message||"Couldn't export.")}</p>`); }
+  setTimeout(()=>{ b.textContent="Export everything"; },3000); });
 $("importIn").addEventListener("change",async e=>{ const f=e.target.files?.[0]; e.target.value=""; if(!f) return;
   importBox(`<p class="note">Reading ${esc(f.name)}…</p>`);
-  try{ const file=JSON.parse(await f.text()); const pre=await postImport({file,dryRun:true}); pendingImport=file;
+  try{ const file=forProfile(JSON.parse(await f.text())); const pre=await postImport({file,dryRun:true}); pendingImport=file; const canReplace=SELF_HOSTED&&Object.keys(athletes).filter(k=>k!=="main").length===0;
     importBox(`<div class="prop"><span class="fb-l">Import ${esc(f.name)}</span><p class="prop-sum">${esc(countsTxt(pre.counts))}.</p>${(pre.notes||[]).map(n=>`<p class="note" style="margin:0">${esc(n)}</p>`).join("")}
-      <p class="note" style="margin:0"><b>Add</b> keeps your current data and adds these, overwriting entries with the same ID. <b>Replace</b> deletes everything here first.</p>
-      <div class="row-actions"><button class="btn small primary" type="button" data-imp="merge">Add to my data</button><button class="btn small danger" type="button" data-imp="replace">Replace everything</button><button class="btn small ghost" type="button" data-imp="cancel">Cancel</button></div></div>`); }
+      <p class="note" style="margin:0"><b>Add</b> keeps the current data and adds these${AID!=="main"?` to ${esc(athleteName(AID)||"this profile")}`:""}, overwriting entries with the same ID.${canReplace?" <b>Replace</b> deletes everything here first.":""}</p>
+      <div class="row-actions"><button class="btn small primary" type="button" data-imp="merge">Add to my data</button>${canReplace?`<button class="btn small danger" type="button" data-imp="replace">Replace everything</button>`:""}<button class="btn small ghost" type="button" data-imp="cancel">Cancel</button></div></div>`); }
   catch(err){ pendingImport=null; importBox(`<p class="err">${esc(err instanceof SyntaxError?"That file isn't valid JSON.":err.message)}</p>`); } });
 async function runImport(mode,btn){ if(!pendingImport) return; btn.disabled=true; btn.textContent="Importing…";
   try{ const j=await postImport({file:pendingImport,mode}); pendingImport=null; importBox(`<p class="ok-t">Imported: ${esc(countsTxt(j.counts))}${mode==="replace"?" (replaced everything)":""}.</p>`); }
@@ -1155,7 +1434,7 @@ function loadSettings(force){ if(stLoading||(st&&!force)) return stLoading; stLo
 const provOf=id=>st?.providers.find(p=>p.id===id);
 function fillSettings(){ if(!st) return;
   $("welcome").hidden=!TSC.firstRun;
-  if(document.activeElement!==$("meName")) $("meName").value=st.name||""; $("mePronoun").value=st.pronoun||"he";
+  fillMe();
   const sel=$("llmProvider"); if(sel.options.length<2) sel.insertAdjacentHTML("beforeend",st.providers.map(p=>`<option value="${esc(p.id)}">${esc(p.label)}</option>`).join(""));
   const l=st.llm; sel.value=l.provider||""; $("llmModel").value=l.model||""; $("llmQuick").value=l.quickModel||""; $("llmTools").checked=l.tools!==false; $("llmBase").value=l.baseUrl||""; $("llmKey").value="";
   const pill=$("llmState"); pill.className="pill"+(l.enabled?" on":l.provider?" warn":""); pill.textContent=l.enabled?"On":l.provider?"Not ready":"Off";
@@ -1198,21 +1477,25 @@ async function saveCoach(btn){ const d=llmDraft(); btn.disabled=true; showResult
     else showResult("meh",`Connected: ${who} answered in ${secs} s, but it didn't use the test tool. Notes and answers will work; proposals for your plan and numbers may not. Try a larger model, or switch tool calling off under More options.`); }
   catch(e){ showResult("bad",`${st?.llm?.enabled?"Saved, but the test failed. ":""}${errHtml(e)}`); }
   finally{ btn.disabled=false; $("llmBusy").textContent=""; } }
-async function saveMe(btn){ const name=$("meName").value.trim(); btn.disabled=true; $("meNote").textContent="Saving…";
-  try{ const j=await api("api/settings",{method:"PUT",body:JSON.stringify({name,pronoun:$("mePronoun").value})}); st=j; applyConfig(j.client); $("meNote").textContent="Saved."; }
+async function saveMe(btn){ const name=$("meName").value.trim(), pronoun=$("mePronoun").value; if(!db||!canWrite) return; btn.disabled=true; $("meNote").textContent="Saving…";
+  try{ await db.doc("athletes/"+AID).set({...(athletes[AID]||{}),name:name.slice(0,40),pronoun,createdAt:athletes[AID]?.createdAt??(AID==="main"?0:Date.now())}); athletes[AID]={...(athletes[AID]||{}),name,pronoun};
+    if(SELF_HOSTED&&AID==="main"){ const j=await api("api/settings",{method:"PUT",body:JSON.stringify({name,pronoun})}).catch(()=>null); if(j){ st=j; Object.assign(TSC,{name:j.client.name,pronoun:j.client.pronoun}); } }
+    applyIdentity(); renderWho(); $("meNote").textContent="Saved."; }
   catch(e){ $("meNote").textContent=e.message; } finally{ btn.disabled=false; } }
-function applyConfig(c){ if(!c) return; Object.assign(TSC,c,{firstRun:TSC.firstRun}); ATH=TSC.name||"the athlete"; SHE=TSC.pronoun==="she";
-  document.title=TSC.title||"Training Week"; $("pageTitle").textContent=TSC.title||"Training Week";
+function applyConfig(c){ if(!c) return; Object.assign(TSC,c,{firstRun:TSC.firstRun}); applyIdentity();
   if(TSC.llm?.enabled){ toolsOk=!!TSC.llm.tools; if(!sample) claude.use("sample").then(s=>{ sample=s; if(s){ showCoach(); renderAll(); } }); else showCoach(); }
   else if(sample||!coachOff){ sample=null; hideCoach(); }
   renderAll(); }
 async function finishWelcome(){ TSC.firstRun=false; $("welcome").hidden=true; try{ await api("api/settings",{method:"PUT",body:JSON.stringify({done:true})}); }catch(_){} }
+document.addEventListener("submit",async e=>{ if(e.target.id!=="whoForm") return; e.preventDefault(); const name=$("whoName").value.trim(); if(!name||!db) return;
+  const id=(name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"p").slice(0,24)+"-"+Date.now().toString(36).slice(-4);
+  try{ await db.doc("athletes/"+id).set({name:name.slice(0,40),pronoun:$("whoPro").value,createdAt:Date.now()}); if(!athletes.main) await db.doc("athletes/main").set({name:athleteName("main")||"",pronoun:TSC.pronoun||"he",createdAt:0}); whoAdding=false; athletes[id]={name,pronoun:$("whoPro").value}; switchProfile(id); goView("settings"); }catch(_){ } });
 $("llmProvider").addEventListener("change",()=>{ llmModels=[]; $("llmPick").hidden=true; showResult("",""); syncProvider(); });
 $("llmPick").addEventListener("change",e=>{ if(e.target.value) $("llmModel").value=e.target.value; });
 
 // ---------- views ----------
 const VIEWS=["week","coach","progress","plan","settings"]; let coachOff=false, keepScroll=false;
-function showView(){ let v=(location.hash||"").slice(1); if(!VIEWS.includes(v)||(v==="coach"&&coachOff)) v=TSC.firstRun&&!location.hash?"settings":"week"; if(v==="settings") loadSettings();
+function showView(){ let v=(location.hash||"").slice(1); if(!VIEWS.includes(v)||(v==="coach"&&coachOff)) v=TSC.firstRun&&!location.hash?"settings":"week"; if(v==="settings"){ fillMe(); if(SELF_HOSTED) loadSettings(); $("llmPanel").hidden=!SELF_HOSTED; }
   document.querySelectorAll(".view").forEach(el=>{ el.hidden=el.dataset.view!==v; });
   document.querySelectorAll(".tabs a").forEach(a=>{ const on=a.dataset.tab===v; a.classList.toggle("on",on); if(on) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); }); document.querySelector(".tabs a.on")?.scrollIntoView({block:"nearest",inline:"nearest"}); return v; }
 function goView(v){ if(location.hash!=="#"+v){ keepScroll=true; location.hash=v; } showView(); }
@@ -1222,19 +1505,36 @@ window.addEventListener("hashchange",()=>{ showView(); if(keepScroll){ keepScrol
 
 // ---------- wiring ----------
 function setStatus(kind,text){ $("statusDot").className="dot"+(kind?" "+kind:""); $("statusText").textContent=text; }
-function applyWriteState(){ $("readonlyNote").hidden=!(db&&!canWrite); $("drop").hidden=!!(db&&!canWrite); $("about").disabled=!canWrite||!db; for(const k of Object.keys(NUMS)) $(k).disabled=!canWrite||!db; renderAll(); renderDrafts(); }
-async function saveTemplate(days){ await db.doc("config/template").set({days,updatedAt:Date.now()}); }
+function fillMe(){ if(document.activeElement!==$("meName")) $("meName").value=athleteName(AID); $("mePronoun").value=(athletes[AID]?.pronoun)||(AID==="main"?TSC.pronoun:"")||"he"; }
+function applyWriteState(){ renderWho();  $("readonlyNote").hidden=!(db&&!canWrite); $("drop").hidden=!!(db&&!canWrite); $("about").disabled=!canWrite||!db; for(const k of Object.keys(NUMS)) $(k).disabled=!canWrite||!db; renderAll(); renderDrafts(); }
+async function saveTemplate(days){ await D("config/template").set({days,updatedAt:Date.now()}); }
 document.addEventListener("click",async e=>{
   const t=e.target.closest("button, tr.run"); if(!t) return;
+  if(t.dataset.aid){ switchProfile(t.dataset.aid); return; }
+  if(t.dataset.bacc){ decideBuild(t.dataset.bacc,true,t); return; } if(t.dataset.brej){ decideBuild(t.dataset.brej,false,t); return; }
+  if(t.dataset.bsetup){ const now=dayNum(today()); buildSetup={goal:t.dataset.bsetup,start:isoDate(fromDayNum(curWeekKey())),startLong:Math.max(3,r1(longestRunBetween(now-28,now+1))||5),terrain:"road",fallback:"",days:{v:1,easy:3,long:5}}; renderGoals(); return; }
+  if(t.dataset.bcancel){ buildSetup=null; renderGoals(); return; }
+  if(t.dataset.bdays){ buildDaysEdit=buildDaysEdit===t.dataset.bdays?null:t.dataset.bdays; renderGoals(); return; }
+  if(t.dataset.bdsave){ const g=goals.find(x=>x.id===t.dataset.bdsave); if(!g) return; const days={v:+$("bd-v").value,easy:+$("bd-easy").value,long:+$("bd-long").value};
+    if(new Set(Object.values(days)).size<3){ $("bdErr").textContent="Pick three different days."; $("bdErr").hidden=false; return; }
+    t.disabled=true; D("goals/"+g.id).update({build:{...g.build,days}}).then(()=>{ buildDaysEdit=null; g.build={...g.build,days}; renderAll(); }).catch(()=>{ t.disabled=false; }); return; }
+  if(t.dataset.bprev){ const g=goals.find(x=>x.id===t.dataset.bprev); if(g){ readSetup(g); renderGoals(); } return; }
+  if(t.dataset.bstart){ const g=goals.find(x=>x.id===t.dataset.bstart); const st=buildSetup; if(!g||!st?.preview) return; t.disabled=true;
+    const N=st.preview.N, cpw=N>=8?Math.round(N*0.6):null; const build={on:true,start:st.preview.start,weeks:st.preview.weeks,adj:{},days:st.days,terrain:st.terrain,fallback:st.fallback||null,cp:cpw?{wk:cpw,km:Math.max(3,Math.max(...st.preview.weeks.slice(0,cpw).map(w=>+w.long||0))-1)}:null,createdAt:Date.now()};
+    D("goals/"+g.id).update({build}).then(()=>{ buildSetup=null; g.build=build; renderAll(); }).catch(()=>{ t.disabled=false; t.textContent="Couldn't save. Try again"; }); return; }
+  if(t.dataset.bstop||t.dataset.breset){ const id=t.dataset.bstop||t.dataset.breset; const g=goals.find(x=>x.id===id); if(!g) return;
+    if(!t.classList.contains("armed")){ const was=t.textContent; t.classList.add("armed"); t.textContent=t.dataset.bstop?"Stop it? Your week goes back to normal":"Undo every change?"; setTimeout(()=>{ if(t.isConnected){ t.classList.remove("armed"); t.textContent=was; } },4000); return; }
+    t.disabled=true; D("goals/"+id).update({build:t.dataset.bstop?{...g.build,on:false}:{...g.build,adj:{}}}).catch(()=>{ t.disabled=false; }); return; }
+  if(t.id==="whoAdd"){ whoAdding=true; renderWho(); return; } if(t.id==="whoCancel"){ whoAdding=false; renderWho(); return; }
   if(t.id==="llmLoad"){ loadModels(t); return; } if(t.id==="llmSave"){ saveCoach(t); return; } if(t.id==="meSave"){ saveMe(t); return; }
   if(t.id==="welcomeSkip"){ finishWelcome(); goView("week"); return; }
   if(t.id==="useSuggested"||t.id==="useSuggested2"||t.id==="welcomeWeek"){ if(t.id==="welcomeWeek") finishWelcome(); tplDraft=t.id==="welcomeWeek"&&template?JSON.parse(JSON.stringify(tplDays())):DAYS.map(()=>[]); editingTpl=true; goView("plan"); renderTemplate(); $("tplTitle").scrollIntoView({behavior:"smooth",block:"start"}); return; }
   if(t.dataset.quick){ addDraft({date:isoDate(today()),sport:t.dataset.quick}); return; }
   if(t.dataset.wk!=null){ const v=+t.dataset.wk; weekOff=v===0?0:Math.max(-12,Math.min(8,weekOff+v)); renderWeek(); return; }
-  if(t.dataset.setftp){ t.disabled=true; db.doc("config/profile").update({ftp:+t.dataset.setftp}).catch(()=>{ t.disabled=false; t.textContent="Couldn't save. Try again"; }); return; }
-  if(t.dataset.progstart){ t.disabled=true; db.doc("config/progression").set({start:curWeekKey(),on:true,stepBase:0,updatedAt:Date.now()}).catch(()=>{ t.disabled=false; }); return; }
+  if(t.dataset.setftp){ t.disabled=true; D("config/profile").update({ftp:+t.dataset.setftp}).catch(()=>{ t.disabled=false; t.textContent="Couldn't save. Try again"; }); return; }
+  if(t.dataset.progstart){ t.disabled=true; D("config/progression").set({start:curWeekKey(),on:true,stepBase:0,updatedAt:Date.now()}).catch(()=>{ t.disabled=false; }); return; }
   if(t.dataset.progoff||t.dataset.progrestart){ const restart=!!t.dataset.progrestart; if(!t.classList.contains("armed")){ const label=t.textContent; t.classList.add("armed"); t.textContent="Confirm"; setTimeout(()=>{ if(t.isConnected){ t.classList.remove("armed"); t.textContent=label; } },4000); return; }
-    t.disabled=true; const w=restart?db.doc("config/progression").set({start:curWeekKey(),on:true,stepBase:stepFor(curWeekKey()),updatedAt:Date.now()}):db.doc("config/progression").update({on:false});
+    t.disabled=true; const w=restart?D("config/progression").set({start:curWeekKey(),on:true,stepBase:stepFor(curWeekKey()),updatedAt:Date.now()}):D("config/progression").update({on:false});
     w.catch(()=>{ t.disabled=false; t.textContent="Couldn't save. Try again"; }); return; }
   if(t.dataset.imp){ const m=t.dataset.imp; if(m==="cancel"){ pendingImport=null; importBox(""); return; }
     if(m==="replace"&&!t.classList.contains("armed")){ t.classList.add("armed"); t.textContent="Confirm: delete current data and replace"; return; }
@@ -1242,12 +1542,12 @@ document.addEventListener("click",async e=>{
   if(t.dataset.papply){ applyProposal(t.dataset.papply); return; }
   if(t.dataset.pdiscard){ const p=proposals.find(x=>x.id===t.dataset.pdiscard); if(p&&p.status==="pending"){ p.status="discarded"; refreshProp(p); } return; }
   if(t.dataset.resetweek){ if(!t.classList.contains("armed")){ t.classList.add("armed"); t.textContent="Confirm"; setTimeout(()=>{ if(t.isConnected){ t.classList.remove("armed"); t.textContent=+t.dataset.resetweek===curWeekKey()?"Back to usual week":"Undo"; } },4000); return; }
-    t.disabled=true; db.doc("weekPlans/"+t.dataset.resetweek).delete().catch(()=>{ t.disabled=false; t.textContent="Couldn't reset. Try again"; }); return; }
+    t.disabled=true; D("weekPlans/"+t.dataset.resetweek).delete().catch(()=>{ t.disabled=false; t.textContent="Couldn't reset. Try again"; }); return; }
   if(t.dataset.qdone){ const [i,k,date]=t.dataset.qdone.split("|"); const it=planFor(weekKey(date))?.[+i]?.[+k]; if(!it||!db) return; t.disabled=true; t.textContent="Saving…";
-    try{ await db.collection("sessions").doc(`${date}-${Math.random().toString(36).slice(2,8)}`).set({date,sport:it.sport,kind:it.kind,where:it.sport==="ride"?"outdoor":null,durationS:(+it.min||0)*60,km:null,elevGain:null,avgHr:null,avgPower:null,rpe:null,feel:null,niggle:"",notes:"",grade:null,quick:true,createdAt:Date.now(),updatedAt:Date.now()}); }
+    try{ await C("sessions").doc(`${date}-${Math.random().toString(36).slice(2,8)}`).set({date,sport:it.sport,kind:it.kind,where:it.sport==="ride"?"outdoor":null,durationS:(+it.min||0)*60,km:null,elevGain:null,avgHr:null,avgPower:null,rpe:null,feel:null,niggle:"",notes:"",grade:null,quick:true,createdAt:Date.now(),updatedAt:Date.now()}); }
     catch(_){ t.disabled=false; t.textContent="Couldn't save. Retry"; } return; }
   if(t.dataset.logplan){ const [sport,kind,date]=t.dataset.logplan.split("|"); addDraft({date,sport,kind}); goView("week"); $("logPanel").scrollIntoView({behavior:"smooth",block:"start"}); return; }
-  if(t.dataset.fbredo){ const id=t.dataset.fbredo; fb[id]={...(fb[id]||{}),short:"",long:""}; if(db&&canWrite) db.doc("sessions/"+id).update({coachLong:""}).catch(()=>{}); requestFeedback(id,"short"); return; }
+  if(t.dataset.fbredo){ const id=t.dataset.fbredo; fb[id]={...(fb[id]||{}),short:"",long:""}; if(db&&canWrite) D("sessions/"+id).update({coachLong:""}).catch(()=>{}); requestFeedback(id,"short"); return; }
   if(t.dataset.fb){ const [id,mode]=t.dataset.fb.split("|"); requestFeedback(id,mode); return; }
   if(t.dataset.fbx){ fbRecent=fbRecent.filter(x=>x!==t.dataset.fbx); renderFbRecent(); return; }
   if(t.id==="coachBtn"){ runCoach(); return; } if(t.id==="coachStop"){ coachCtl?.abort(); return; }
@@ -1256,11 +1556,11 @@ document.addEventListener("click",async e=>{
   if(t.dataset.save){ saveDraft(t.dataset.save,t); return; }
   if(t.dataset.edit){ const s=sessions.find(x=>x.id===t.dataset.edit); if(!s) return; drafts=drafts.filter(x=>x.editingId!==s.id); addDraft({...s,editingId:s.id,feel:s.feel?String(s.feel):null}); goView("week"); $("logPanel").scrollIntoView({behavior:"smooth",block:"start"}); return; }
   if(t.dataset.del){ if(!t.classList.contains("armed")){ t.classList.add("armed"); t.textContent="Confirm delete"; setTimeout(()=>{ if(t.isConnected){t.classList.remove("armed");t.textContent="Delete";} },4000); return; }
-    t.disabled=true; db.doc("sessions/"+t.dataset.del).delete().catch(()=>{ t.disabled=false; t.textContent="Couldn't delete. Try again"; }); return; }
+    t.disabled=true; D("sessions/"+t.dataset.del).delete().catch(()=>{ t.disabled=false; t.textContent="Couldn't delete. Try again"; }); return; }
   if(t.dataset.gdel){ if(!t.classList.contains("armed")){ t.classList.add("armed"); t.textContent="Confirm"; setTimeout(()=>{ if(t.isConnected){t.classList.remove("armed");t.textContent="Remove";} },4000); return; }
-    t.disabled=true; db.doc("goals/"+t.dataset.gdel).delete().catch(()=>{ t.disabled=false; }); return; }
+    t.disabled=true; D("goals/"+t.dataset.gdel).delete().catch(()=>{ t.disabled=false; }); return; }
   if(t.id==="gSave"){ const title=$("gTitle").value.trim(); if(!title){ $("gErr").textContent="Give the goal a name."; $("gErr").hidden=false; return; } $("gErr").hidden=true; t.disabled=true;
-    try{ await db.collection("goals").doc(`g-${Date.now().toString(36)}`).set({title:title.slice(0,120),date:$("gDate").value||null,sport:$("gSport").value,notes:$("gNotes").value.trim().slice(0,600),createdAt:Date.now()});
+    try{ await C("goals").doc(`g-${Date.now().toString(36)}`).set({title:title.slice(0,120),date:$("gDate").value||null,sport:$("gSport").value,km:+$("gKm").value>0?Math.round(+$("gKm").value*10)/10:null,notes:$("gNotes").value.trim().slice(0,600),createdAt:Date.now()});
       $("gTitle").value="";$("gDate").value="";$("gNotes").value=""; $("goalAdd").open=false; } catch(_){ $("gErr").textContent="Couldn't save the goal. Try again."; $("gErr").hidden=false; } finally{ t.disabled=false; } return; }
   if(t.id==="tplEdit"){ if(editingTpl){ editingTpl=false; renderTemplate(); return; } tplDraft=JSON.parse(JSON.stringify(tplDays())); editingTpl=true; renderTemplate(); return; }
   if(t.id==="tplCancel"){ editingTpl=false; renderTemplate(); return; }
@@ -1283,9 +1583,38 @@ drop.addEventListener("drop",e=>{ if(e.dataTransfer?.files?.length) handleFiles(
 $("fileIn").addEventListener("change",e=>{ handleFiles([...e.target.files]); e.target.value=""; });
 for(const k of Object.keys(NUMS)) $(k).addEventListener("change",async e=>{ if(!db||!canWrite) return; const [lo,hi,label,unit]=NUMS[k]; const raw=parseFloat(e.target.value); const v=k==="weight"?Math.round(raw*10)/10:Math.round(raw); const ok=v>=lo&&v<=hi;
   if(e.target.value&&!ok){ $("numsNote").textContent=`${label} should be between ${lo} and ${hi} ${unit}.`; return; }
-  try{ await db.doc("config/profile").update({[k]:e.target.value?v:null}); $("numsNote").textContent="Saved. Zones and effort estimates updated."; }catch(_){ $("numsNote").textContent="Couldn't save. Try again."; } });
-$("about").addEventListener("change",async e=>{ if(!db||!canWrite) return; $("aboutNote").textContent="Saving…"; try{ await db.doc("config/profile").set({...profile,about:e.target.value.slice(0,4000)}); $("aboutNote").textContent="Saved. Coaching notes use this."; }catch(_){ $("aboutNote").textContent="Couldn't save. Try again."; } });
+  try{ await D("config/profile").update({[k]:e.target.value?v:null}); $("numsNote").textContent="Saved. Zones and effort estimates updated."; }catch(_){ $("numsNote").textContent="Couldn't save. Try again."; } });
+$("about").addEventListener("change",async e=>{ if(!db||!canWrite) return; $("aboutNote").textContent="Saving…"; try{ await D("config/profile").set({...profile,about:e.target.value.slice(0,4000)}); $("aboutNote").textContent="Saved. Coaching notes use this."; }catch(_){ $("aboutNote").textContent="Couldn't save. Try again."; } });
 
+function subscribeProfile(){ subs.forEach(u=>{ try{ u&&u(); }catch(_){} }); subs=[]; if(!db) return; const on=x=>subs.push(x);
+  let fresh=false; const timer=setTimeout(()=>{ if(!fresh) setStatus("err",sessions.length?"Showing saved sessions; the log may be out of date.":"Can't reach the training log yet."); },10000);
+  on(C("sessions").onSnapshot(snap=>{ sessions=snap.docs.map(d=>({id:d.id,...d.data()})); dbReady=true;
+    if(!snap.metadata.fromCache){ fresh=true; clearTimeout(timer); setStatus("live",`Training log synced · ${sessions.length} session${sessions.length===1?"":"s"}`); }
+    if(expanded&&!sessions.some(s=>s.id===expanded)) expanded=null; renderDataCount(); renderWeek(); renderTiles(); renderChecks(); renderCharts(); renderBench(); renderProgression(); renderRows(); },
+    ()=>{ clearTimeout(timer); dbReady=true; setStatus("err","The training log stopped syncing. Reload the page to reconnect."); renderRows(); }));
+  on(D("config/template").onSnapshot(s=>{ template=s.exists?{...s.data()}:null; renderWeek(); renderTiles(); renderChecks(); renderProgression(); if(!editingTpl) renderTemplate(); },()=>{}));
+  on(D("config/progression").onSnapshot(s=>{ progression=s.exists?{...s.data()}:null; renderHeader(); renderWeek(); renderTiles(); renderChecks(); renderProgression(); },()=>{}));
+  on(D("config/profile").onSnapshot(s=>{ profile=s.exists?{...s.data()}:{}; if(document.activeElement!==$("about")) $("about").value=profile.about||"";
+    for(const k of Object.keys(NUMS)) if(document.activeElement!==$(k)) $(k).value=profile[k]||"";
+    renderNumbers(); renderWeek(); renderTiles(); renderChecks(); renderCharts(); renderBench(); renderProgression(); renderRows(); },()=>{}));
+  on(C("weekPlans").onSnapshot(s=>{ weekPlans={}; s.docs.forEach(d=>{ weekPlans[d.id]=d.data(); }); renderWeek(); renderTiles(); renderChecks(); },()=>{}));
+  on(C("goals").onSnapshot(s=>{ goals=s.docs.map(d=>({id:d.id,...d.data()})); renderGoals(); renderHeader(); renderWeek(); renderTiles(); renderChecks(); },()=>{}));
+  on(C("buildProps").onSnapshot(s=>{ buildProps=s.docs.map(d=>({...d.data(),id:d.id})); renderWeek(); renderGoals(); },()=>{}));
+  on(D("coaching/chat").onSnapshot(s=>{ if(chatLoaded||askCtl||(!s.exists&&s.metadata?.fromCache)) return; chatLoaded=true; const t=s.exists?s.data().turns:null; if(Array.isArray(t)&&!turns.length){ turns=t.filter(x=>x&&typeof x.content==="string"&&["user","assistant","summary"].includes(x.role)); renderThread(); } },()=>{}));
+  on(D("coaching/latest").onSnapshot(s=>{ if(s.exists&&!coachCtl){ coaching={...s.data()}; renderCoach(); } },()=>{}));
+}
+// Switching profile: drop everything of the previous person, then load the new one.
+function switchProfile(id){ if(id===AID&&subs.length) return; AID=id; try{ localStorage.setItem("ts.profile",id); }catch(_){}
+  sessions=[]; template=null; profile={}; goals=[]; coaching=null; drafts=[]; expanded=null; weekPlans={}; progression=null; weekOff=0; dbReady=false;
+  turns=[]; proposals=[]; fbRecent=[]; buildProps=[]; buildSetup=null; chatLoaded=false; for(const k in fb) delete fb[k]; for(const k in fbBodies) delete fbBodies[k]; askCtl?.abort(); coachCtl?.abort();
+  $("coachOut").innerHTML=""; $("coachMeta").textContent=coachMetaDefault; renderThread(); renderDrafts(); applyIdentity(); renderWho(); renderAll(); subscribeProfile(); }
+function applyIdentity(){ const a=athletes[AID]||{}; const name=athleteName(AID); ATH=name||"the athlete"; PRON=normPron(a.pronoun||(AID==="main"?TSC.pronoun:""));
+  const title=name?`${name}'s Training Week`:"Training Week"; document.title=title; $("pageTitle").textContent=title; }
+function renderWho(){ const el=$("who"); if(!db){ el.innerHTML=""; return; } const ids=["main",...Object.keys(athletes).filter(k=>k!=="main").sort((x,y)=>(athletes[x].createdAt||0)-(athletes[y].createdAt||0))];
+  if(ids.length<2&&!(canWrite)) { el.innerHTML=""; return; }
+  el.innerHTML=(ids.length>1?ids.map(id=>`<button type="button" data-aid="${esc(id)}" class="${id===AID?"on":""}" aria-pressed="${id===AID}">${esc(athleteName(id)||"Me")}</button>`).join(""):"")+(canWrite?(whoAdding?`<form id="whoForm"><input type="text" id="whoName" maxlength="40" placeholder="Name" aria-label="Name" required><select id="whoPro" aria-label="Pronoun"><option value="he">he</option><option value="she">she</option><option value="they">they</option></select><button type="submit">Add</button><button type="button" id="whoCancel">Cancel</button></form>`:`<button type="button" class="add" id="whoAdd">+ Add a person</button>`):"");
+  if(whoAdding) $("whoName")?.focus(); }
+let whoAdding=false; const coachMetaDefault=document.getElementById("coachMeta")?.textContent||"";
 renderAll(); showView();
 setInterval(()=>{ renderWeek(); renderTiles(); },15*60*1000);
 
@@ -1296,19 +1625,8 @@ setInterval(()=>{ renderWeek(); renderTiles(); },15*60*1000);
   if(!db){ setStatus("err","Sign in to see and log training."); dbReady=true; applyWriteState(); return; }
   try{ const u=await claude.use("user"); const c=u&&typeof u.can==="function"?await u.can("data.write"):null; if(c===false) canWrite=false; }catch(_){}
   applyWriteState();
-  let fresh=false; const timer=setTimeout(()=>{ if(!fresh) setStatus("err",sessions.length?"Showing saved sessions; the log may be out of date.":"Can't reach the training log yet."); },10000);
-  db.collection("sessions").onSnapshot(snap=>{ sessions=snap.docs.map(d=>({id:d.id,...d.data()})); dbReady=true;
-    if(!snap.metadata.fromCache){ fresh=true; clearTimeout(timer); setStatus("live",`Training log synced · ${sessions.length} session${sessions.length===1?"":"s"}`); }
-    if(expanded&&!sessions.some(s=>s.id===expanded)) expanded=null; renderDataCount(); renderWeek(); renderTiles(); renderChecks(); renderCharts(); renderBench(); renderProgression(); renderRows(); },
-    ()=>{ clearTimeout(timer); dbReady=true; setStatus("err","The training log stopped syncing. Reload the page to reconnect."); renderRows(); });
-  db.doc("config/template").onSnapshot(s=>{ template=s.exists?{...s.data()}:null; renderWeek(); renderTiles(); renderChecks(); renderProgression(); if(!editingTpl) renderTemplate(); },()=>{});
-  db.doc("config/progression").onSnapshot(s=>{ progression=s.exists?{...s.data()}:null; renderHeader(); renderWeek(); renderTiles(); renderChecks(); renderProgression(); },()=>{});
-  db.doc("config/profile").onSnapshot(s=>{ profile=s.exists?{...s.data()}:{}; if(document.activeElement!==$("about")) $("about").value=profile.about||"";
-    for(const k of Object.keys(NUMS)) if(document.activeElement!==$(k)) $(k).value=profile[k]||"";
-    renderNumbers(); renderWeek(); renderTiles(); renderChecks(); renderCharts(); renderBench(); renderProgression(); renderRows(); },()=>{});
-  db.collection("weekPlans").onSnapshot(s=>{ weekPlans={}; s.docs.forEach(d=>{ weekPlans[d.id]=d.data(); }); renderWeek(); renderTiles(); renderChecks(); },()=>{});
-  db.collection("goals").onSnapshot(s=>{ goals=s.docs.map(d=>({id:d.id,...d.data()})); renderGoals(); renderHeader(); },()=>{});
-  db.doc("coaching/latest").onSnapshot(s=>{ if(s.exists&&!coachCtl){ coaching={...s.data()}; renderCoach(); } },()=>{});
+  db.collection("athletes").onSnapshot(sn=>{ athletes={}; sn.docs.forEach(d=>{ athletes[d.id]=d.data(); }); if(AID!=="main"&&!athletes[AID]){ switchProfile("main"); return; } applyIdentity(); renderWho(); },()=>{});
+  subscribeProfile();
 })();
 })();
 </script>
