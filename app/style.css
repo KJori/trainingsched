@@ -1,0 +1,61 @@
+:root{--ink:#16202b;--muted:#5d6b7a;--line:#dfe4ea;--bg:#f5f7f9;--card:#fff;--navy:#1c2f45;--green:#2f7d4f;--amber:#a86a00;--red:#b3261e;--blue:#2d5d8a;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:env(safe-area-inset-bottom)}
+header{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;padding-top:env(safe-area-inset-top)}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 14px 4px;max-width:760px;margin:0 auto}
+.bar select{background:transparent;color:#fff;border:0;font-size:18px;font-weight:600;padding:2px 0;max-width:60%}
+.bar select option{color:#000}
+.sync{margin-left:auto;font-size:12px;opacity:.85;text-align:right}
+nav{display:flex;max-width:760px;margin:0 auto;overflow-x:auto}
+nav button{flex:1;background:none;border:0;color:#cdd8e4;padding:9px 6px 10px;font-size:14px;border-bottom:3px solid transparent;cursor:pointer}
+nav button.on{color:#fff;border-bottom-color:#8fb6dd;font-weight:600}
+main{max-width:760px;margin:0 auto;padding:12px}
+h2{font-size:17px;margin:0 0 8px}
+h3{font-size:15px;margin:14px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 12px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+button,.btn{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;cursor:pointer;color:var(--ink)}
+button.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+button.danger{color:var(--red);border-color:#e7c3c0}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff;color:var(--ink);max-width:100%}
+textarea{width:100%;min-height:64px}
+label{display:block;margin:6px 0}
+label.inline{display:inline-flex;gap:6px;align-items:center;margin:4px 12px 4px 0}
+input[type=number]{width:90px}
+input[type=range]{width:100%}
+.chip{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;border:1px solid}
+.chip.green{color:var(--green);border-color:#b9dcc6;background:#eef7f1}
+.chip.amber{color:var(--amber);border-color:#ecd3a4;background:#fdf6e8}
+.chip.red{color:var(--red);border-color:#efc0bc;background:#fcefee}
+.chip.unknown{color:var(--muted);border-color:var(--line);background:#f3f5f7}
+.banner{border-left:4px solid var(--red);background:#fcefee;padding:8px 12px;border-radius:6px;margin:0 0 12px}
+.banner.amber{border-color:var(--amber);background:#fdf6e8}
+.item{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .what{flex:1}
+.tag{font-size:12px;color:var(--muted)}
+.day{display:grid;grid-template-columns:52px 1fr;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.day:first-of-type{border-top:0}
+.day.today{background:#f2f7fc;margin:0 -14px;padding:8px 14px}
+.day .d{font-weight:600}
+.done{color:var(--green)}
+.over{color:var(--amber)}
+.plan{color:var(--blue)}
+.painrow{display:grid;grid-template-columns:1fr 2fr 28px;gap:8px;align-items:center;margin:6px 0}
+.painrow b{text-align:right}
+.rpe{display:flex;gap:4px;flex-wrap:wrap}
+.rpe button{padding:5px 0;width:34px}
+.rpe button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.msg{padding:8px 12px;border-radius:10px;margin:6px 0;white-space:pre-wrap}
+.msg.user{background:#e8eff7;margin-left:15%}
+.msg.assistant{background:#fff;border:1px solid var(--line);margin-right:8%}
+.chart{width:100%;height:140px}
+table{border-collapse:collapse;width:100%}
+td,th{text-align:left;padding:4px 6px;border-top:1px solid var(--line);font-size:14px}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#16202b;color:#fff;padding:9px 14px;border-radius:8px;max-width:90%;z-index:10}
+details summary{cursor:pointer;color:var(--blue)}
+.days label{display:inline-flex;margin:2px 6px 2px 0;gap:3px}

@@ -44,16 +44,17 @@ jobs:
           wait_up() { for i in $(seq 1 30); do curl -fs localhost:8080/healthz && return 0; sleep 1; done; docker logs ts; return 1; }
           docker run -d --name ts -p 8080:8080 -v tsdata:/data trainingsched:test
           wait_up
-          curl -fs localhost:8080/ | grep -q "<title>Training Week</title>"
-          curl -fs localhost:8080/api/settings | grep -q '"firstRun":true'
-          curl -fs -X PUT localhost:8080/api/settings -H 'content-type: application/json' -d '{"name":"Test","llm":{"provider":"ollama","model":"x"}}' | grep -q "Test's Training Week"
-          curl -fs localhost:8080/api/settings | grep -q '"defaultBase":"http://host.docker.internal:11434/v1"'
-          curl -fs -X PUT localhost:8080/api/db/sessions/s1 -H 'content-type: application/json' -d '{"data":{"date":"2026-11-20","sport":"run","kind":"easy"}}'
+          curl -fs localhost:8080/ | grep -q "<title>Training</title>"
+          curl -fs localhost:8080/shared/plan.js | grep -q "export function makePlanner"
+          PID=$(curl -fs -X POST localhost:8080/api/people -H 'content-type: application/json' -d '{"name":"Test"}' | sed -E 's/.*"id":"([^"]+)".*/\1/')
+          curl -fs -X PUT "localhost:8080/api/people/$PID/activities/m1" -H 'content-type: application/json' -d '{"date":"2027-01-05","sport":"run","durationS":1800}'
+          curl -fs -X PUT localhost:8080/api/coach/settings -H 'content-type: application/json' -d '{"key":"sk-smoke-test"}' | grep -q '"set":true'
           docker restart ts
           wait_up
-          curl -fs localhost:8080/api/export | grep -q '"s1"'
-          curl -fs localhost:8080/ | grep -q "Test&#39;s Training Week"
-          docker exec ts stat -c '%a %U' /data/settings.json | grep -q '600 node'
+          curl -fs localhost:8080/api/export | grep -q '"m1"'
+          if curl -fs localhost:8080/api/export | grep -q 'sk-smoke-test'; then echo 'key leaked into the export'; exit 1; fi
+          docker exec ts sh -c 'date +%Z' | grep -qE 'CE(S)?T'
+          docker exec ts stat -c '%a %U' /data/secrets.json | grep -q '600 node'
           docker exec ts stat -c '%U' /data/store.json | grep -q node
           docker logs ts
 

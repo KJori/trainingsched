@@ -1,6 +1,6 @@
-# One training page for everyone: each person is a profile in it (switch at the top of the page).
-# Paste this into Dockge (or run `docker compose up -d`). Nothing else to fill in: names, the coach and
-# history are set up in the page, under Settings.
+# One training app for everyone: each person is a profile in it (switch at the top of the page).
+# Paste this into Dockge (or run `docker compose up -d`). Everything else is set up in the page, under Settings:
+# each person's Garmin key, the coach's Anthropic key, sports, sore spots and starting points.
 #
 # The app has no login of its own. Only expose it through an authenticating proxy (Pangolin, with auth on).
 services:
@@ -8,10 +8,10 @@ services:
     image: ghcr.io/kjori/trainingsched:latest
     container_name: trainingsched
     restart: unless-stopped
+    environment:
+      TZ: Europe/Amsterdam          # decides what "today" is; set your own time zone
     volumes:
       - trainingsched:/data
-    extra_hosts:
-      - host.docker.internal:host-gateway   # lets the coach reach Ollama running on this server
     networks: [pangolin]
     # ports: ["8081:8080"]   # only to also open it on your LAN without Pangolin
 

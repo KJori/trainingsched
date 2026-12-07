@@ -1,12 +1,12 @@
 {
   "name": "trainingsched",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Self-hosted training planner and log with an honest AI coach (any LLM provider or local Ollama).",
+  "description": "Self-hosted training log and planner: Garmin sync, rules that keep the load safe, and a Claude coach that can't add load.",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "scripts": {
     "start": "node server/server.js",
-    "test": "node --test test/server.test.js"
+    "test": "node --test test/plan.test.js test/files.test.js test/server.test.js"
   }
 }

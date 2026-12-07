@@ -1,208 +1,311 @@
-// trainingsched server: serves the training page, stores its data, and relays coach requests to an LLM provider.
-// No dependencies beyond Node itself. Put it behind an authenticating reverse proxy (e.g. Pangolin):
-// the app has no login of its own and anyone who can reach it can read and change the data.
+// trainingsched: a self-hosted training log and planner with Garmin sync and a Claude coach.
+// No dependencies beyond Node. It has no login of its own: put it behind an authenticating proxy (e.g. Pangolin).
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { openStore, validName, validColl } from "./store.js";
-import { complete, listModels, LlmError, PRESETS } from "./llm.js";
-import { normalizeImport } from "./importer.js";
-import { openSettings, SettingsError } from "./settings.js";
+import { openStore, validName } from "./store.js";
+import { openSecrets } from "./secrets.js";
+import { garminClient, syncPerson, GarminError, GARMIN_BASE } from "./garmin.js";
+import { parseAny, summarize } from "./files.js";
+import { profilesIn, convert } from "./importer.js";
+import { coachTurn, CoachError } from "./coach.js";
+import { enrich, todayLocal, addDays, SPORTS } from "../shared/plan.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = parseInt(process.env.PORT || "8080", 10);
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, "data");
+const SYNC_MIN = Math.max(5, parseInt(process.env.GARMIN_SYNC_MINUTES || "30", 10));
+const BACKFILL_DAYS = Math.max(7, parseInt(process.env.GARMIN_BACKFILL_DAYS || "56", 10));
 
-try {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.accessSync(DATA_DIR, fs.constants.W_OK);
-} catch (e) {
-  console.error(`Can't write to the data folder ${DATA_DIR} (${e.code || e.message}).`);
-  console.error(`If it is a folder on the host mounted into the container, give it to the container's user: chown -R 1000:1000 <that folder>`);
+try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.accessSync(DATA_DIR, fs.constants.W_OK); }
+catch (e) {
+  console.error(`Can't write to the data folder ${DATA_DIR} (${e.code || e.message}). If it's a host folder mounted into the container: chown -R 1000:1000 <folder>`);
   process.exit(1);
 }
-
-const settings = openSettings(path.join(DATA_DIR, "settings.json"));
 const store = openStore(path.join(DATA_DIR, "store.json"));
-const seed = path.join(DATA_DIR, "seed.json");
-if (store.isEmpty() && fs.existsSync(seed)) {
-  const { collections } = normalizeImport(JSON.parse(fs.readFileSync(seed, "utf8")));
-  store.replaceAll(collections);
-  fs.renameSync(seed, `${seed}.imported`);
-  console.log(`Imported ${seed}: ${JSON.stringify(store.count())}`);
-}
+const secrets = openSecrets(path.join(DATA_DIR, "secrets.json"));
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const titleFor = (name) => (name ? `${name}'s Training Week` : "Training Week");
-function clientConfig() {
-  const LLM = settings.llm(), v = settings.view();
+// ---------- data helpers ----------
+const COLLS = ["activities", "checkins", "events", "adjustments", "weights", "coach"];
+const all = (pid, c) => Object.entries(store.snapshot()[`people/${pid}/${c}`] || {}).map(([id, d]) => ({ ...d, id }));
+const person = (pid) => { const p = (store.snapshot().people || {})[pid]; return p ? { ...p, id: pid } : null; };
+const today = () => todayLocal();
+function dataFor(pid) {
+  const p = person(pid);
   return {
-    name: v.name, pronoun: v.pronoun, firstRun: v.firstRun, title: titleFor(v.name),
-    llm: LLM.enabled ? { enabled: true, tools: LLM.tools, provider: LLM.provider, model: LLM.model } : { enabled: false, reason: LLM.reason },
+    person: p,
+    activities: enrich(p, all(pid, "activities")),
+    checkins: all(pid, "checkins"), events: all(pid, "events"), adjustments: all(pid, "adjustments"), weights: all(pid, "weights"),
   };
 }
-const pageBody = fs.readFileSync(path.join(ROOT, "app", "index.html"), "utf8");
-const pageHtml = (cfg) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]{display:none!important}</style>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231C2F45'/%3E%3Cpath d='M6 23l7-11 5 7 3-4 5 8z' fill='%23EEF2F7'/%3E%3C/svg%3E">
-<script>window.TS_CONFIG=${JSON.stringify(cfg).replace(/</g, "\\u003c")};</script>
-<script src="shim.js"></script>
-</head><body>
-${pageBody.replaceAll("%%TITLE%%", esc(cfg.title))}
-</body></html>`;
-const shimJs = fs.readFileSync(path.join(ROOT, "public", "shim.js"), "utf8");
+const newId = (prefix) => `${prefix}${Date.now().toString(36)}${crypto.randomBytes(3).toString("hex")}`;
 
-function send(res, status, body, headers = {}) {
-  const isBuf = Buffer.isBuffer(body) || typeof body === "string";
-  const data = isBuf ? body : JSON.stringify(body);
-  res.writeHead(status, {
-    "content-type": isBuf ? "text/plain; charset=utf-8" : "application/json; charset=utf-8",
-    "cache-control": "no-store",
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "no-referrer",
-    ...headers,
-  });
-  res.end(data);
+// ---------- validation ----------
+const num = (v, lo, hi) => (v === null || v === "" || v === undefined ? null : Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : undefined);
+const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : undefined);
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+class Bad extends Error { constructor(m) { super(m); this.status = 400; } }
+function cleanPerson(patch, prev = {}) {
+  const p = { ...prev };
+  if (patch.name !== undefined) { const n = str(patch.name, 40)?.trim(); if (!n) throw new Bad("Give the profile a name"); p.name = n; }
+  if (patch.pronoun !== undefined) { if (!["he", "she", "they"].includes(patch.pronoun)) throw new Bad("Pronoun is he, she or they"); p.pronoun = patch.pronoun; }
+  if (patch.about !== undefined) p.about = str(patch.about, 3000) ?? "";
+  for (const [k, lo, hi] of [["hrMax", 120, 230], ["hrRest", 30, 100], ["easyHr", 90, 200], ["ftp", 50, 600]]) {
+    if (patch[k] !== undefined) { const v = num(patch[k], lo, hi); if (v === undefined) throw new Bad(`${k} should be between ${lo} and ${hi}`); p[k] = v; }
+  }
+  if (patch.planStart !== undefined) { if (patch.planStart && !DATE.test(patch.planStart)) throw new Bad("Start date as YYYY-MM-DD"); p.planStart = patch.planStart || null; }
+  if (patch.restDays !== undefined) {
+    const r = [...new Set((patch.restDays || []).map(Number).filter((d) => d >= 0 && d <= 6))];
+    if (!r.length) throw new Bad("Keep at least one full rest day a week");
+    p.restDays = r;
+  }
+  if (patch.hard !== undefined) {
+    const h = patch.hard;
+    p.hard = h && h.sport ? { sport: ["run", "ride"].includes(h.sport) ? h.sport : (() => { throw new Bad("Hard sessions are for running or riding"); })(), day: Math.max(0, Math.min(6, +h.day || 0)), type: str(h.type, 20) || null } : null;
+  }
+  if (patch.sports !== undefined) {
+    const out = {};
+    for (const [s, c] of Object.entries(patch.sports || {})) {
+      if (!["run", "ride", "climb"].includes(s) || !c) continue;
+      const days = [...new Set((c.days || []).map(Number).filter((d) => d >= 0 && d <= 6))].sort();
+      out[s] = { on: c.on !== false, days };
+      if (s === "climb") { out[s].sessions = num(c.sessions, 0, 7) ?? 2; out[s].sessionMin = num(c.sessionMin, 15, 300) ?? 75; continue; }
+      out[s].longDay = num(c.longDay, 0, 6);
+      out[s].startMin = num(c.startMin, 0, 2000) ?? 60;
+      out[s].capMin = num(c.capMin, 0, 3000) ?? out[s].startMin * 3;
+      if (out[s].capMin < out[s].startMin) throw new Bad(`${SPORTS[s].label}: the ceiling is below the starting point`);
+    }
+    p.sports = out;
+  }
+  if (patch.areas !== undefined) {
+    p.areas = (patch.areas || []).slice(0, 12).map((a) => ({
+      id: validName(a.id) ? a.id : newId("a"), label: (str(a.label, 40) || "").trim() || "Sore spot",
+      sports: (a.sports || []).filter((s) => ["run", "ride", "climb"].includes(s)), since: DATE.test(a.since || "") ? a.since : null, note: str(a.note, 500) || "",
+    }));
+  }
+  return p;
 }
-const fail = (res, status, code, message) => send(res, status, { code, message });
+function cleanDoc(coll, d, pid) {
+  const P = person(pid);
+  const areaIds = new Set((P.areas || []).map((a) => a.id));
+  if (!d || typeof d !== "object") throw new Bad("Send an object");
+  if (coll === "checkins") {
+    if (!DATE.test(d.date || "")) throw new Bad("Check-in needs a date");
+    const pain = {};
+    for (const [k, v] of Object.entries(d.pain || {})) if (areaIds.has(k)) { const n = num(v, 0, 10); if (n != null) pain[k] = Math.round(n); }
+    return { date: d.date, kind: d.kind === "morning" ? "morning" : "session", activityId: validName(d.activityId) ? d.activityId : null, rpe: num(d.rpe, 1, 10) ?? null, pain, flags: (d.flags || []).filter((f) => ["swelling", "locking", "givingway", "night", "limp"].includes(f)), flagArea: areaIds.has(d.flagArea) ? d.flagArea : null, note: str(d.note, 2000) || "", at: Date.now() };
+  }
+  if (coll === "events") {
+    if (!DATE.test(d.date || "")) throw new Bad("Event needs a date");
+    return { name: (str(d.name, 80) || "Event").trim(), date: d.date, sport: d.sport === "ride" ? "ride" : "run", km: num(d.km, 1, 1000) ?? null };
+  }
+  if (coll === "adjustments") {
+    if (!["proposed", "accepted", "rejected"].includes(d.status)) throw new Bad("Unknown status");
+    return { ...d, status: d.status, factor: Math.min(1, Math.max(0, +d.factor || 0)) };
+  }
+  if (coll === "activities") {
+    if (!DATE.test(d.date || "")) throw new Bad("Activity needs a date");
+    return { ...d, sport: SPORTS[d.sport] ? d.sport : "other", durationS: num(d.durationS, 0, 172800) ?? 0, movingS: num(d.movingS ?? d.durationS, 0, 172800) ?? 0, kind: d.kind === "race" ? "race" : null };
+  }
+  if (coll === "weights") { if (!DATE.test(d.date || "")) throw new Bad("Weight needs a date"); return { date: d.date, kg: num(d.kg, 20, 400) }; }
+  throw new Bad("Unknown collection");
+}
 
-function readJson(req, limit) {
+// ---------- Garmin ----------
+const syncing = new Map();
+async function syncGarmin(pid) {
+  if (syncing.has(pid)) return syncing.get(pid);
+  const job = (async () => {
+    const key = secrets.garminKey(pid);
+    if (!key) throw new Bad("Add your Garmin API key first");
+    const p = person(pid);
+    const client = garminClient(key, GARMIN_BASE);
+    const known = new Map(all(pid, "activities").map((a) => [a.id, a]));
+    const since = p.garmin?.lastSync ? addDays(p.garmin.lastSync.slice(0, 10), -3) : addDays(today(), -BACKFILL_DAYS);
+    try {
+      const r = await syncPerson({
+        client, since, today: today(),
+        known: new Set([...known].filter(([, a]) => a.source !== "import").map(([id]) => id)),
+        onActivity: (a) => {
+          const prev = known.get(a.id);
+          if (prev) { a.kind = prev.kind || a.kind; a.label = prev.label || null; a.grade = prev.grade || null; }
+          store.set(`people/${pid}/activities`, a.id, { ...a, id: undefined });
+        },
+        onWeight: (w) => store.set(`people/${pid}/weights`, w.date, { ...w, source: "garmin" }),
+      });
+      store.update("people", pid, { garmin: { lastSync: new Date().toISOString(), error: null, added: r.added } });
+      return r;
+    } catch (e) {
+      store.update("people", pid, { garmin: { ...(p.garmin || {}), error: String(e.message || e).slice(0, 300), errorAt: new Date().toISOString() } });
+      throw e;
+    }
+  })().finally(() => syncing.delete(pid));
+  syncing.set(pid, job);
+  return job;
+}
+function syncAll() {
+  for (const pid of Object.keys(store.snapshot().people || {})) if (secrets.garminKey(pid)) syncGarmin(pid).catch((e) => console.warn(`Garmin sync for ${pid}: ${e.message}`));
+}
+
+// ---------- http ----------
+function send(res, status, body, type) {
+  const isRaw = typeof body === "string" || Buffer.isBuffer(body);
+  res.writeHead(status, { "content-type": type || (isRaw ? "text/plain; charset=utf-8" : "application/json; charset=utf-8"), "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" });
+  res.end(isRaw ? body : JSON.stringify(body));
+}
+function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on("data", (c) => {
-      size += c.length;
-      if (size > limit) { reject(Object.assign(new Error("Request too large"), { status: 413, code: "too_large" })); req.destroy(); return; }
-      chunks.push(c);
-    });
-    req.on("end", () => {
-      if (!chunks.length) return resolve({});
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8"))); }
-      catch { reject(Object.assign(new Error("Body is not valid JSON"), { status: 400, code: "bad_request" })); }
-    });
+    req.on("data", (c) => { size += c.length; if (size > limit) { reject(Object.assign(new Error("Too large"), { status: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
 }
+const readJson = async (req, limit = 1e6) => { const b = await readBody(req, limit); if (!b.length) return {}; try { return JSON.parse(b.toString("utf8")); } catch { throw new Bad("That isn't valid JSON"); } };
 
-const isPlainObject = (v) => v && typeof v === "object" && !Array.isArray(v);
+const STATIC = {
+  "/": ["app/index.html", "text/html; charset=utf-8"],
+  "/app.js": ["app/app.js", "text/javascript; charset=utf-8"],
+  "/style.css": ["app/style.css", "text/css; charset=utf-8"],
+  "/sw.js": ["app/sw.js", "text/javascript; charset=utf-8"],
+  "/manifest.webmanifest": ["app/manifest.webmanifest", "application/manifest+json"],
+  "/icon.svg": ["app/icon.svg", "image/svg+xml"],
+  "/shared/plan.js": ["shared/plan.js", "text/javascript; charset=utf-8"],
+};
+const sse = new Set();
+store.subscribe((rev) => { for (const res of sse) res.write(`data: ${rev}\n\n`); });
 
-async function handle(req, res) {
+async function route(req, res) {
   const url = new URL(req.url, "http://x");
-  const p = url.pathname.replace(/\/+$/, "") || "/";
-
-  if (req.method === "GET" && (p === "/" || p === "/index.html")) return send(res, 200, pageHtml(clientConfig()), { "content-type": "text/html; charset=utf-8" });
-  if (req.method === "GET" && p === "/shim.js") return send(res, 200, shimJs, { "content-type": "text/javascript; charset=utf-8" });
-  if (req.method === "GET" && (p === "/fonts.css" || /^\/fonts\/[a-z0-9-]+\.(woff2|txt)$/.test(p))) {
-    const file = path.join(ROOT, "public", p);
-    if (!fs.existsSync(file)) return fail(res, 404, "not_found", "Not found");
-    const type = p.endsWith(".css") ? "text/css; charset=utf-8" : p.endsWith(".woff2") ? "font/woff2" : "text/plain; charset=utf-8";
-    return send(res, 200, fs.readFileSync(file), { "content-type": type, "cache-control": "public, max-age=604800" });
-  }
-  if (req.method === "GET" && p === "/healthz") return send(res, 200, { ok: true });
-  if (req.method === "GET" && p === "/api/config") return send(res, 200, clientConfig());
-
-  if (p === "/api/settings" && req.method === "GET") return send(res, 200, settings.view());
-  if (p === "/api/settings" && req.method === "PUT") {
-    const body = await readJson(req, 64 * 1024);
-    try { const view = settings.update(body); logCoach(); return send(res, 200, { ...view, client: clientConfig() }); }
-    catch (e) { if (e instanceof SettingsError) return fail(res, 400, "bad_request", e.message); throw e; }
-  }
-  if (p === "/api/settings/models" && req.method === "POST") {
-    const body = await readJson(req, 64 * 1024);
-    try { return send(res, 200, { models: await listModels(settings.draftConfig(body.llm)) }); }
-    catch (e) {
-      if (e instanceof SettingsError) return fail(res, 400, "bad_request", e.message);
-      if (e instanceof LlmError) return fail(res, e.status, e.code, e.message);
-      throw e;
-    }
-  }
-  if (p === "/api/settings/test" && req.method === "POST") {
-    const LLM = settings.llm();
-    if (!LLM.enabled) return fail(res, 400, "not_configured", LLM.reason);
-    const started = Date.now();
-    const tools = LLM.tools ? [{ name: "connection_test", description: "Confirms that the connection works. Call it when asked to.", inputSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] } }] : undefined;
-    const messages = [{ role: "user", content: LLM.tools ? "This is a connection test. Call the connection_test tool with ok set to true." : "This is a connection test. Reply with the single word OK." }];
-    try {
-      const out = await complete(settings.llm(), { messages, tools });
-      const toolUsed = !!out.toolCalls?.some((t) => t.name === "connection_test");
-      return send(res, 200, { ok: true, ms: Date.now() - started, provider: LLM.provider, model: LLM.model, reply: (out.text || "").slice(0, 200), tools: LLM.tools ? (toolUsed ? "works" : "not_used") : "off" });
-    } catch (e) {
-      if (e instanceof LlmError) { console.warn(`Coach test failed, ${e.code}: ${e.message}`); return fail(res, e.status === 499 ? 499 : 502, e.code, e.message); }
-      throw e;
-    }
-  }
-
-  if (req.method === "GET" && p === "/api/db") return send(res, 200, { rev: store.rev, collections: store.snapshot() });
-
-  if (req.method === "GET" && p === "/api/events") {
-    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive", "x-accel-buffering": "no" });
-    res.write(`retry: 3000\ndata: ${JSON.stringify({ rev: store.rev })}\n\n`);
-    const off = store.subscribe((rev) => res.write(`data: ${JSON.stringify({ rev })}\n\n`));
+  const p = url.pathname, m = req.method;
+  if (m === "GET" && STATIC[p]) return send(res, 200, fs.readFileSync(path.join(ROOT, STATIC[p][0])), STATIC[p][1]);
+  if (p === "/healthz") return send(res, 200, "ok");
+  if (p === "/api/live") {
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
+    res.write(`data: ${store.rev}\n\n`); sse.add(res);
     const ping = setInterval(() => res.write(": ping\n\n"), 25000);
-    req.on("close", () => { off(); clearInterval(ping); });
+    req.on("close", () => { clearInterval(ping); sse.delete(res); });
     return;
   }
+  if (p === "/api/state" && m === "GET") {
+    const people = Object.entries(store.snapshot().people || {}).map(([id, d]) => ({ id, name: d.name, garmin: { ...(d.garmin || {}), ...secrets.view(id).garmin } }));
+    return send(res, 200, { people, coach: secrets.view().coach, today: today() });
+  }
+  if (p === "/api/coach/settings" && m === "PUT") {
+    const b = await readJson(req); secrets.setAnthropic(b.key, b.model);
+    return send(res, 200, secrets.view().coach);
+  }
+  if (p === "/api/people" && m === "POST") {
+    const b = await readJson(req);
+    const id = newId("p");
+    const prof = cleanPerson({ restDays: [3], sports: {}, areas: [], ...b, name: b.name });
+    store.set("people", id, prof);
+    return send(res, 201, { id, ...prof });
+  }
+  if (p === "/api/export" && m === "GET") {
+    return send(res, 200, { format: "trainingsched", version: 2, exportedAt: new Date().toISOString(), collections: store.snapshot() });
+  }
+  const pm = p.match(/^\/api\/people\/([A-Za-z0-9_-]{1,100})(?:\/(.*))?$/);
+  if (!pm) return send(res, 404, { message: "Not found" });
+  const pid = pm[1], rest = pm[2] || "";
+  const P = person(pid);
+  if (!P) return send(res, 404, { message: "No such profile" });
 
-  const m = p.match(/^\/api\/db\/([^/]+)\/([^/]+)$/);
-  if (m) {
-    const [c, id] = [decodeURIComponent(m[1]), decodeURIComponent(m[2])];
-    if (!validColl(c) || !validName(id)) return fail(res, 400, "bad_request", "Collection and document names may only use letters, digits, - and _ (collections may be nested with /)");
-    if (req.method === "DELETE") { store.remove(c, id); return send(res, 200, { rev: store.rev, id, data: null }); }
-    if (req.method === "PUT" || req.method === "PATCH") {
-      const body = await readJson(req, 2 * 1024 * 1024);
-      if (!isPlainObject(body.data)) return fail(res, 400, "bad_request", "Send {data: {...}}");
-      const data = req.method === "PUT" ? store.set(c, id, body.data) : store.update(c, id, body.data);
-      return send(res, 200, { rev: store.rev, id, data });
+  if (!rest) {
+    if (m === "GET") return send(res, 200, { ...dataFor(pid), coach: Object.fromEntries(all(pid, "coach").map((d) => [d.id, d])), garmin: { ...(P.garmin || {}), ...secrets.view(pid).garmin } });
+    if (m === "PUT") { const next = cleanPerson(await readJson(req), P); delete next.id; store.set("people", pid, next); return send(res, 200, next); }
+    if (m === "DELETE") {
+      for (const c of COLLS) for (const d of all(pid, c)) store.remove(`people/${pid}/${c}`, d.id);
+      store.remove("people", pid); secrets.setGarmin(pid, ""); return send(res, 200, { ok: true });
     }
-    return fail(res, 405, "bad_request", "Method not allowed");
   }
-
-  if (req.method === "GET" && p === "/api/export") {
-    const date = new Date().toISOString().slice(0, 10);
-    const NAME = settings.name();
-    const slug = (NAME || "training").toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    const body = { format: "trainingsched", version: 1, exportedAt: new Date().toISOString(), athlete: NAME || null, counts: store.count(), collections: store.snapshot() };
-    return send(res, 200, JSON.stringify(body, null, 1), { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="trainingsched-${slug}-${date}.json"` });
+  if (rest === "garmin/key" && m === "PUT") {
+    const b = await readJson(req);
+    if (b.key) { // check it before keeping it
+      try { await garminClient(b.key.trim(), GARMIN_BASE).getToken(); }
+      catch (e) { return send(res, 400, { message: e.message }); }
+    }
+    secrets.setGarmin(pid, b.key || "");
+    if (b.key) syncGarmin(pid).catch((e) => console.warn(`Garmin sync for ${pid}: ${e.message}`));
+    return send(res, 200, secrets.view(pid).garmin);
   }
-
-  if (req.method === "POST" && p === "/api/import") {
-    const body = await readJson(req, 40 * 1024 * 1024);
-    const mode = body.mode === "replace" ? "replace" : "merge";
+  if (rest === "garmin/sync" && m === "POST") {
+    try { return send(res, 200, await syncGarmin(pid)); }
+    catch (e) { return send(res, e.status === 400 ? 400 : 502, { message: e.message }); }
+  }
+  if (rest === "upload" && m === "POST") {
+    const buf = await readBody(req, 30e6);
+    const name = url.searchParams.get("name") || "";
     let parsed;
-    try { parsed = normalizeImport(body.file); }
-    catch (e) { return fail(res, 400, "bad_request", e.message); }
-    if (body.dryRun) return send(res, 200, { counts: parsed.counts, notes: parsed.notes });
-    if (mode === "replace") store.replaceAll(parsed.collections); else store.mergeAll(parsed.collections);
-    return send(res, 200, { rev: store.rev, mode, counts: parsed.counts, notes: parsed.notes, total: store.count() });
+    try { parsed = parseAny(buf, name); } catch (e) { throw new Bad(e.message); }
+    const sum = summarize(parsed);
+    const start = new Date(parsed.startUnix * 1000);
+    const local = new Date(start.getTime() - start.getTimezoneOffset() * 60000).toISOString();
+    const sport = SPORTS[url.searchParams.get("sport")] ? url.searchParams.get("sport") : parsed.sport || "other";
+    const id = `f${crypto.createHash("sha1").update(buf).digest("hex").slice(0, 16)}`;
+    const a = { source: "file", name: name.replace(/\.[^.]+$/, "").slice(0, 80), date: local.slice(0, 10), start: local.slice(11, 16), sport, indoor: parsed.indoor, kind: null, ...sum };
+    store.set(`people/${pid}/activities`, id, a);
+    return send(res, 201, { id, ...a });
   }
-
-  if (req.method === "POST" && p === "/api/llm") {
-    const body = await readJson(req, 4 * 1024 * 1024);
-    const ctl = new AbortController();
-    res.on("close", () => { if (!res.writableFinished) ctl.abort(); });
+  if (rest === "import" && m === "POST") {
+    const b = await readJson(req, 50e6);
+    const profiles = profilesIn(b.export);
+    if (!profiles.length) throw new Bad("No sessions found in that file");
+    if (!b.profile && profiles.length > 1) return send(res, 200, { choose: profiles });
+    const r = convert(b.export, b.profile || profiles[0].id, today());
+    const have = new Set(all(pid, "activities").map((a) => a.id));
+    let added = 0;
+    for (const a of r.activities) if (!have.has(a.id)) { const { id, ...d } = a; store.set(`people/${pid}/activities`, id, d); added++; }
+    for (const c of r.checkins) { const { id, ...d } = c; store.set(`people/${pid}/checkins`, id, d); }
+    for (const e of r.events) { const { id, ...d } = e; store.set(`people/${pid}/events`, id, d); }
+    const fill = Object.fromEntries(Object.entries(r.person).filter(([k]) => P[k] == null || P[k] === ""));
+    if (Object.keys(fill).length) store.update("people", pid, fill);
+    return send(res, 200, { added, checkins: r.checkins.length, events: r.events.length, filled: Object.keys(fill) });
+  }
+  if ((rest === "coach/chat" || rest === "coach/review") && m === "POST") {
+    const b = await readJson(req);
+    const chat = all(pid, "coach").find((d) => d.id === "chat") || { turns: [] };
+    const review = rest === "coach/review";
+    if (!review && !(typeof b.message === "string" && b.message.trim())) throw new Bad("Type a message");
+    const history = review ? [] : chat.turns.slice(-16).map((t) => ({ role: t.role, content: t.content }));
+    const messages = review ? [{ role: "user", content: "Write this week's review." }] : [...history, { role: "user", content: b.message.trim().slice(0, 4000) }];
     try {
-      const out = await complete(settings.llm(), { messages: body.messages, tools: body.tools, tier: body.tier, signal: ctl.signal });
+      const out = await coachTurn({
+        key: secrets.anthropicKey(), model: secrets.model(), person: P, data: dataFor(pid), messages, mode: review ? "review" : "chat", today: today(),
+        onPropose: (prop) => { const id = newId("adj"); const d = { ...prop, status: "proposed", at: Date.now() }; store.set(`people/${pid}/adjustments`, id, d); return { id, ...d }; },
+      });
+      if (review) store.set(`people/${pid}/coach`, "review", { text: out.text, at: Date.now(), week: today() });
+      else store.set(`people/${pid}/coach`, "chat", { turns: [...chat.turns, { role: "user", content: b.message.trim(), at: Date.now() }, { role: "assistant", content: out.text, at: Date.now() }].slice(-60) });
       return send(res, 200, out);
-    } catch (e) {
-      if (e instanceof LlmError) { if (e.code !== "cancelled") console.warn(`LLM ${e.code}: ${e.message}`); return fail(res, e.status, e.code, e.message); }
-      throw e;
-    }
+    } catch (e) { return send(res, e.status || 502, { message: e.message }); }
   }
+  if (rest === "coach/chat" && m === "DELETE") { store.remove(`people/${pid}/coach`, "chat"); return send(res, 200, { ok: true }); }
 
-  return fail(res, 404, "not_found", "Not found");
+  const dm = rest.match(/^(activities|checkins|events|adjustments|weights)\/([A-Za-z0-9_-]{1,100})$/);
+  if (dm) {
+    const [, coll, id] = dm;
+    if (m === "PUT") {
+      const b = await readJson(req);
+      const prev = (store.snapshot()[`people/${pid}/${coll}`] || {})[id];
+      const doc = cleanDoc(coll, coll === "activities" && prev ? { ...prev, ...b } : b, pid);
+      store.set(`people/${pid}/${coll}`, id, doc);
+      return send(res, 200, { id, ...doc });
+    }
+    if (m === "DELETE") { store.remove(`people/${pid}/${coll}`, id); return send(res, 200, { ok: true }); }
+  }
+  return send(res, 404, { message: "Not found" });
 }
 
-http.createServer((req, res) => {
-  handle(req, res).catch((e) => {
-    if (!res.headersSent) fail(res, e.status || 500, e.code || "server_error", e.status ? e.message : "Something went wrong on the server");
-    if (!e.status) console.error(e);
+const server = http.createServer((req, res) => {
+  route(req, res).catch((e) => {
+    if (e.status && e.status < 500) return send(res, e.status, { message: e.message });
+    console.error(e); send(res, 500, { message: "Something went wrong on the server" });
   });
-}).listen(PORT, () => {
-  console.log(`trainingsched for ${settings.name() || "(no name yet)"} on :${PORT}, data in ${DATA_DIR}`);
-  logCoach();
 });
-
-function logCoach() {
-  const LLM = settings.llm();
-  console.log(LLM.enabled ? `Coach: ${PRESETS[LLM.provider]?.label || LLM.provider}, ${LLM.model}${LLM.tools ? "" : " (tool calling off)"}` : `Coach off: ${LLM.reason}. Set it up in the page under Settings.`);
-}
+server.listen(PORT, () => {
+  console.log(`trainingsched on :${PORT}, data in ${DATA_DIR}`);
+  setTimeout(syncAll, 10000).unref();
+  setInterval(syncAll, SYNC_MIN * 60000).unref();
+});
