@@ -48,7 +48,7 @@ jobs:
           curl -fs localhost:8080/shared/plan.js | grep -q "export function makePlanner"
           PID=$(curl -fs -X POST localhost:8080/api/people -H 'content-type: application/json' -d '{"name":"Test"}' | sed -E 's/.*"id":"([^"]+)".*/\1/')
           curl -fs -X PUT "localhost:8080/api/people/$PID/activities/m1" -H 'content-type: application/json' -d '{"date":"2027-01-05","sport":"run","durationS":1800}'
-          curl -fs -X PUT localhost:8080/api/coach/settings -H 'content-type: application/json' -d '{"key":"sk-smoke-test"}' | grep -q '"set":true'
+          curl -fs -X PUT localhost:8080/api/coach/settings -H 'content-type: application/json' -d '{"provider":"mistral","key":"sk-smoke-test"}' | grep -q '"set":true'
           docker restart ts
           wait_up
           curl -fs localhost:8080/api/export | grep -q '"m1"'
