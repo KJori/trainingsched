@@ -10,7 +10,8 @@ import { openSecrets } from "./secrets.js";
 import { garminClient, syncPerson, GarminError, GARMIN_BASE } from "./garmin.js";
 import { parseAny, summarize } from "./files.js";
 import { profilesIn, convert } from "./importer.js";
-import { coachTurn, CoachError } from "./coach.js";
+import { coachTurn } from "./coach.js";
+import { listModels, converse, PROVIDERS } from "./llm.js";
 import { enrich, todayLocal, addDays, SPORTS } from "../shared/plan.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -194,8 +195,26 @@ async function route(req, res) {
     return send(res, 200, { people, coach: secrets.view().coach, today: today() });
   }
   if (p === "/api/coach/settings" && m === "PUT") {
-    const b = await readJson(req); secrets.setAnthropic(b.key, b.model);
+    secrets.setCoach(await readJson(req));
     return send(res, 200, secrets.view().coach);
+  }
+  if (p === "/api/coach/models" && m === "POST") {
+    try { return send(res, 200, { models: await listModels(secrets.coach(await readJson(req))) }); }
+    catch (e) { return send(res, e.status || 502, { message: e.message }); }
+  }
+  if (p === "/api/coach/test" && m === "POST") {
+    const cfg = secrets.coach(await readJson(req));
+    let called = false;
+    try {
+      const t0 = Date.now();
+      const out = await converse(cfg, {
+        system: "You are testing a connection. Call the ping tool once with ok set to true, then reply with the single word: ready.",
+        messages: [{ role: "user", content: "Test." }],
+        tools: [{ name: "ping", description: "Confirms that tool calls work.", parameters: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] } }],
+        onTool: async () => { called = true; return "pong"; },
+      });
+      return send(res, 200, { ok: true, tools: called, noTools: !!out.noTools, seconds: Math.round((Date.now() - t0) / 100) / 10, reply: out.text.slice(0, 200) });
+    } catch (e) { return send(res, e.status && e.status < 500 ? e.status : 502, { message: e.message }); }
   }
   if (p === "/api/people" && m === "POST") {
     const b = await readJson(req);
@@ -273,7 +292,7 @@ async function route(req, res) {
     const messages = review ? [{ role: "user", content: "Write this week's review." }] : [...history, { role: "user", content: b.message.trim().slice(0, 4000) }];
     try {
       const out = await coachTurn({
-        key: secrets.anthropicKey(), model: secrets.model(), person: P, data: dataFor(pid), messages, mode: review ? "review" : "chat", today: today(),
+        cfg: secrets.coach(), person: P, data: dataFor(pid), messages, mode: review ? "review" : "chat", today: today(),
         onPropose: (prop) => { const id = newId("adj"); const d = { ...prop, status: "proposed", at: Date.now() }; store.set(`people/${pid}/adjustments`, id, d); return { id, ...d }; },
       });
       if (review) store.set(`people/${pid}/coach`, "review", { text: out.text, at: Date.now(), week: today() });

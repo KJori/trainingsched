@@ -51,13 +51,24 @@ const claude = http.createServer(async (req, res) => {
   return res.end(JSON.stringify({ stop_reason: "end_turn", content: [{ type: "text", text: "Hold the week. No extra run." }] }));
 });
 
+// ---- fake Ollama ----
+const ollama = http.createServer(async (req, res) => {
+  let b = ""; for await (const c of req) b += c;
+  res.writeHead(200, { "content-type": "application/json" });
+  if (req.url === "/api/tags") return res.end(JSON.stringify({ models: [{ name: "qwen3:8b" }] }));
+  const j = JSON.parse(b);
+  const last = j.messages.at(-1);
+  if (last.role === "tool") return res.end(JSON.stringify({ message: { role: "assistant", content: "ready" } }));
+  res.end(JSON.stringify({ message: { role: "assistant", content: "", tool_calls: [{ function: { name: "ping", arguments: { ok: true } } }] } }));
+});
+
 let srv, base, dataDir;
 test.before(async () => {
-  const gp = await listen(garmin), cp = await listen(claude);
+  const gp = await listen(garmin), cp = await listen(claude), op = await listen(ollama);
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "ts-test-"));
   const port = 20000 + Math.floor(Math.random() * 20000);
   srv = spawn(process.execPath, [path.join(ROOT, "server/server.js")], {
-    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, GARMIN_BASE_URL: `http://127.0.0.1:${gp}`, ANTHROPIC_BASE_URL: `http://127.0.0.1:${cp}`, ANTHROPIC_API_KEY: "" },
+    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, GARMIN_BASE_URL: `http://127.0.0.1:${gp}`, ANTHROPIC_BASE_URL: `http://127.0.0.1:${cp}`, OLLAMA_BASE_URL: `http://127.0.0.1:${op}`, ANTHROPIC_API_KEY: "", MISTRAL_API_KEY: "", COACH_PROVIDER: "" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   srv.stderr.on("data", (d) => process.stderr.write(d));
@@ -65,7 +76,7 @@ test.before(async () => {
   for (let i = 0; i < 50; i++) { try { if ((await fetch(`${base}/healthz`)).ok) return; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   throw new Error("server didn't start");
 });
-test.after(() => { srv.kill(); garmin.close(); claude.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+test.after(() => { srv.kill(); garmin.close(); claude.close(); ollama.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
 
 const call = async (method, p, body) => {
   const r = await fetch(base + p, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -139,7 +150,7 @@ test("file upload", async () => {
 test("coach: needs a key; can't add load; easing shows up as a proposal", async () => {
   const none = await call("POST", `/api/people/${pid}/coach/chat`, { message: "Can I do an extra long run?" });
   assert.equal(none.status, 400);
-  await call("PUT", "/api/coach/settings", { key: "sk-test-1234", model: "claude-test" });
+  await call("PUT", "/api/coach/settings", { provider: "anthropic", key: "sk-test-1234", model: "claude-test" });
   const r = await call("POST", `/api/people/${pid}/coach/chat`, { message: "Can I do an extra long run?" });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.text, "Hold the week. No extra run.");
@@ -148,6 +159,8 @@ test("coach: needs a key; can't add load; easing shows up as a proposal", async 
   assert.equal(claudeLog[0].key, "sk-test-1234");
   assert.equal(claudeLog[0].body.model, "claude-test");
   assert.match(claudeLog[0].body.system, /You cannot add load/);
+  assert.equal(claudeLog[0].body.tools[0].name, "propose_change");
+  assert.ok(claudeLog[0].body.tools[0].input_schema);
   assert.match(claudeLog[0].body.system, /Right hip/);
   assert.match(claudeLog[0].body.system, /they\/them/);
   const refused = claudeLog[1].body.messages.at(-1).content[0];
@@ -159,7 +172,25 @@ test("coach: needs a key; can't add load; easing shows up as a proposal", async 
   const acc = await call("PUT", `/api/people/${pid}/adjustments/${d.adjustments[0].id}`, { ...d.adjustments[0], status: "accepted", factor: 3 });
   assert.equal(acc.body.factor, 1);
   const st = (await call("GET", "/api/state")).body;
-  assert.equal(st.coach.set, true); assert.equal(st.coach.hint, "…1234");
+  assert.equal(st.coach.set, true); assert.equal(st.coach.hint, "…1234"); assert.equal(st.coach.ready, true);
+  assert.ok(!JSON.stringify(st).includes("sk-test-1234"));
+});
+
+test("coach settings: switching provider, Ollama model list and connection test, keys kept per provider", async () => {
+  let r = await call("PUT", "/api/coach/settings", { provider: "mistral" });
+  assert.equal(r.body.ready, false, "Mistral without a key isn't ready");
+  assert.equal(r.body.model, "mistral-medium-latest");
+  r = await call("PUT", "/api/coach/settings", { provider: "ollama", model: "qwen3:8b" });
+  assert.equal(r.body.ready, true);
+  assert.match(r.body.base, /^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.deepEqual((await call("POST", "/api/coach/models", { provider: "ollama" })).body.models, ["qwen3:8b"]);
+  const t = await call("POST", "/api/coach/test", {});
+  assert.equal(t.status, 200, JSON.stringify(t.body)); assert.equal(t.body.tools, true);
+  const bad = await call("PUT", "/api/coach/settings", { base: "ftp://nope" });
+  assert.equal(bad.status, 400);
+  // the Claude key saved earlier is still there when switching back
+  r = await call("PUT", "/api/coach/settings", { provider: "anthropic" });
+  assert.equal(r.body.ready, true); assert.equal(r.body.model, "claude-test");
 });
 
 test("imports an old export: sessions, notes, future goals; Garmin ids line up", async () => {

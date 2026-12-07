@@ -6,7 +6,7 @@ LABEL org.opencontainers.image.title="trainingsched" \
       org.opencontainers.image.source="https://github.com/KJori/trainingsched"
 RUN apk add --no-cache tzdata
 WORKDIR /app
-ENV NODE_ENV=production PORT=8080 DATA_DIR=/data TZ=Europe/Amsterdam
+ENV NODE_ENV=production PORT=8080 DATA_DIR=/data TZ=Europe/Amsterdam TS_DOCKER=1
 COPY package.json ./
 COPY server ./server
 COPY shared ./shared

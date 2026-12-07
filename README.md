@@ -23,9 +23,13 @@ The rules live in [`shared/plan.js`](shared/plan.js), one file used by both the 
 
 ## The coach
 
-The coach is Claude (an API key from [console.anthropic.com](https://console.anthropic.com)). It gets the plan, the reasons behind it, the last four weeks, sore-spot status and recent sessions with their check-ins. It writes a weekly review and answers questions.
+The coach can be Claude (Anthropic API), Mistral (API), or a model running on your own machine through Ollama. Choose under Settings → Coach, then press **Test**: it checks the connection and whether the model can make suggestions (some small local models can't use tools; they still answer, but can't propose changes).
 
-Its only lever is a suggestion to hold or ease a week, which you accept or reject. The server refuses anything that would add load, whatever the model sends. The coach is told not to give in when asked for more, and never to treat doing less as failure. The plan works without the coach.
+It gets the plan, the reasons behind it, the last four weeks, sore-spot status and recent sessions with their check-ins. It writes a weekly review and answers questions. Its only lever is a suggestion to hold or ease a week, which you accept or reject. The server refuses anything that would add load, whatever the model sends. It's told not to give in when asked for more, and never to treat doing less as failure. The plan works without a coach.
+
+- **Claude**: an API key from console.anthropic.com. API use is billed separately from a Claude subscription.
+- **Mistral**: an API key from console.mistral.ai. The default model is `mistral-medium-latest`; **List models** shows what your account can use.
+- **Ollama**: the container reaches Ollama on the same machine at `host.docker.internal:11434` (or set another address). Use a model with tool support, such as qwen3 or llama3.1. The app asks for a 16k context window (`OLLAMA_NUM_CTX`), because the coach reads several thousand tokens of training data. Small models are noticeably weaker at judging pain notes.
 
 ## Garmin
 
@@ -55,7 +59,7 @@ Then open it, add a person, and under **Settings**:
 1. Fill in max and resting heart rate (and FTP if you ride with power), so the app can tell easy from hard.
 2. Pick sports and days, at least one rest day, and a **start** for each sport: what you can do now without pain, not what you'd like to do.
 3. Add sore spots, even old ones that still talk to you.
-4. Paste the Garmin key, and the Anthropic key for the coach.
+4. Paste the Garmin key, and pick a coach model.
 5. Optionally add an event, or import an export from the earlier version of this app.
 
 Keys are stored in `/data/secrets.json` (mode 600). They're never sent to the page and never included in exports.
@@ -63,10 +67,10 @@ Keys are stored in `/data/secrets.json` (mode 600). They're never sent to the pa
 ## Develop
 
 ```sh
-npm test          # rules, file parsing, and the server against fake Garmin and Claude servers
+npm test          # rules, file parsing, the three model APIs, and the server against fake Garmin and model servers
 npm start         # http://localhost:8080, data in ./data
 ```
 
-`GARMIN_BASE_URL` and `ANTHROPIC_BASE_URL` point the server elsewhere (the tests use this). `GARMIN_SYNC_MINUTES` and `GARMIN_BACKFILL_DAYS` change the sync. See [`.env.example`](.env.example).
+`GARMIN_BASE_URL`, `ANTHROPIC_BASE_URL`, `MISTRAL_BASE_URL` and `OLLAMA_BASE_URL` point the server elsewhere (the tests use this). `GARMIN_SYNC_MINUTES` and `GARMIN_BACKFILL_DAYS` change the sync. See [`.env.example`](.env.example).
 
 This app helps you train consistently. It doesn't diagnose anything: pain that doesn't settle needs a physio or a doctor.

@@ -1,9 +1,8 @@
-// The coach: Claude, explaining the plan the rules made. It can suggest holding or easing off,
+// The coach: Claude, Mistral or a local model, explaining the plan the rules made. It can suggest holding or easing off,
 // never more load, and the server enforces that whatever the model sends.
 import { makePlanner, eventOutlook, weekOf, addDays, DAY_NAMES, SPORTS, FLAGS, minutesOf, hrZones, todayLocal } from "../shared/plan.js";
 
-export const ANTHROPIC_BASE = (process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com").replace(/\/+$/, "");
-export class CoachError extends Error { constructor(m, status = 502) { super(m); this.status = status; } }
+import { converse, check } from "./llm.js";
 
 const RULES = `You are a running and cycling coach inside a self-hosted training app. Your job: keep this athlete training consistently without getting injured. Consistency over months beats any single week.
 
@@ -75,7 +74,7 @@ export function buildContext(person, data, today = todayLocal()) {
 const TOOL = {
   name: "propose_change",
   description: "Suggest holding or easing a week's load. The athlete sees it as a card to accept or reject. factor 1.0 holds the week as planned (use it to flag a check), below 1.0 eases it (0.5 = half). You cannot raise load: anything above 1.0 is refused.",
-  input_schema: {
+  parameters: {
     type: "object",
     properties: {
       week: { type: "string", description: "Monday of the week, YYYY-MM-DD" },
@@ -87,52 +86,27 @@ const TOOL = {
   },
 };
 
-async function callClaude({ key, model, system, messages, tools, fetchImpl = fetch }) {
-  const r = await fetchImpl(`${ANTHROPIC_BASE}/v1/messages`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model, max_tokens: 1500, system, messages, ...(tools ? { tools } : {}) }),
-    signal: AbortSignal.timeout(120000),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (r.status === 401) throw new CoachError("Anthropic didn't accept the API key", 400);
-  if (!r.ok) throw new CoachError(`Claude answered ${r.status}: ${j?.error?.message || ""}`.trim(), r.status === 429 ? 429 : 502);
-  return j;
-}
-
-// One coach turn, with up to three rounds of tool use.
-export async function coachTurn({ key, model, person, data, messages, mode, today, onPropose, fetchImpl }) {
-  if (!key) throw new CoachError("Add an Anthropic API key under Settings to use the coach", 400);
+// One coach turn. The server checks every suggestion: nothing above 1.0, only current or future weeks.
+export async function coachTurn({ cfg, person, data, messages, mode, today, onPropose }) {
+  check(cfg);
   const { text } = buildContext(person, data, today);
   const task = mode === "review"
     ? "Write the weekly review: how last week went against the plan, what the sore spots say, what this week asks and why, and one thing to watch. Under 180 words. Use propose_change only if the data calls for easing."
     : "Answer the athlete's message. Keep it short unless they ask for detail.";
-  const system = `${RULES}\n\n${task}\n\nCurrent data:\n${text}`;
-  const msgs = [...messages];
   const proposals = [];
-  for (let round = 0; round < 3; round++) {
-    const res = await callClaude({ key, model, system, messages: msgs, tools: [TOOL], fetchImpl });
-    const content = res.content || [];
-    const uses = content.filter((b) => b.type === "tool_use");
-    if (!uses.length || res.stop_reason !== "tool_use") {
-      return { text: content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim(), proposals };
-    }
-    msgs.push({ role: "assistant", content });
-    const results = [];
-    for (const u of uses) {
-      const inp = u.input || {};
-      let out;
-      if (!(typeof inp.factor === "number" && inp.factor >= 0 && inp.factor <= 1)) out = "Refused: factor must be between 0 and 1. This app never lets the coach add load.";
-      else if (!/^\d{4}-\d{2}-\d{2}$/.test(inp.week || "") || weekOf(inp.week) !== inp.week) out = "Refused: week must be a Monday as YYYY-MM-DD.";
-      else if (inp.week < weekOf(today || todayLocal())) out = "Refused: that week is over.";
-      else {
-        const p = { week: inp.week, sport: ["run", "ride", "climb"].includes(inp.sport) ? inp.sport : null, factor: Math.round(inp.factor * 100) / 100, note: String(inp.note || "").slice(0, 300) };
-        proposals.push(await onPropose(p));
-        out = "Shown to the athlete to accept or reject.";
-      }
-      results.push({ type: "tool_result", tool_use_id: u.id, content: out });
-    }
-    msgs.push({ role: "user", content: results });
-  }
-  return { text: "I couldn't finish that answer. Try asking again.", proposals };
+  const thisWeek = weekOf(today || todayLocal());
+  const out = await converse(cfg, {
+    system: `${RULES}\n\n${task}\n\nCurrent data:\n${text}`,
+    messages, tools: [TOOL],
+    onTool: async (name, inp) => {
+      if (name !== "propose_change") return `Refused: there is no tool called ${name}.`;
+      const factor = typeof inp.factor === "string" ? parseFloat(inp.factor) : inp.factor;
+      if (!(typeof factor === "number" && factor >= 0 && factor <= 1)) return "Refused: factor must be between 0 and 1. This app never lets the coach add load.";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(inp.week || "") || weekOf(inp.week) !== inp.week) return "Refused: week must be a Monday as YYYY-MM-DD.";
+      if (inp.week < thisWeek) return "Refused: that week is over.";
+      proposals.push(await onPropose({ week: inp.week, sport: ["run", "ride", "climb"].includes(inp.sport) ? inp.sport : null, factor: Math.round(factor * 100) / 100, note: String(inp.note || "").slice(0, 300) }));
+      return "Shown to the athlete to accept or reject.";
+    },
+  });
+  return { text: out.text || "(no answer)", proposals, noTools: out.noTools };
 }

@@ -234,10 +234,10 @@ function chart(pr) {
 // ---------- Coach ----------
 function coachView() {
   const turns = S.data.coach?.chat?.turns || [];
-  const on = S.state.coach.set;
+  const on = S.state.coach.ready;
   return `${S.data.adjustments.filter((a) => a.status === "proposed").map(adjCard).join("")}
   <div class="card"><div class="row"><h2 class="grow">Coach</h2><button data-act="review"${on ? "" : " disabled"}>Weekly review</button>${turns.length ? `<button data-act="clear-chat">Clear</button>` : ""}</div>
-  ${on ? "" : `<p>Add an Anthropic API key under Settings to talk to the coach. The plan works without it.</p>`}
+  ${on ? `<p class="small muted">${esc(S.state.coach.providers.find((x) => x.id === S.state.coach.provider)?.label || "")} · ${esc(S.state.coach.model)}</p>` : `<p>Choose a model under Settings (Mistral, Claude or a local Ollama model) to talk to the coach. The plan works without it.</p>`}
   <p class="small muted">The coach explains the plan and can suggest holding or easing off. It can't add load: that's the rules' job.</p>
   ${turns.map((t) => `<div class="msg ${t.role}">${esc(t.content)}</div>`).join("")}<div id="chatEnd"></div>
   <textarea id="chat-in" placeholder="Ask about today, a niggle, the week…"${on ? "" : " disabled"}></textarea>
@@ -288,14 +288,24 @@ function settingsView() {
   <p>${g.set ? `Key saved (${esc(g.hint)}).${g.lastSync ? ` Last sync ${esc(ago(g.lastSync))}.` : ""}${g.error ? `<br><b class="over">${esc(g.error)}</b>` : ""}` : "Not connected."}</p>
   <div class="row"><input id="g-key" type="password" placeholder="Garmin personal API key" autocomplete="off" class="grow"><button class="primary" data-act="g-key">Save key</button>${g.set ? `<button data-act="g-sync">Sync now</button><button data-act="g-clear">Remove</button>` : ""}</div></div>
 
-  <div class="card"><h2>Coach (everyone)</h2><p class="small">An Anthropic API key from console.anthropic.com. Kept on the server, never sent to the page.</p>
-  <p>${c.set ? `Key saved (${esc(c.hint)})${c.fromEnv ? " from the server's environment" : ""}.` : "No key yet."}</p>
-  <div class="row"><input id="c-key" type="password" placeholder="sk-ant-…" autocomplete="off" class="grow"><input id="c-model" value="${esc(c.model)}" placeholder="model"><button class="primary" data-act="c-save">Save</button></div></div>
+  <div class="card"><h2>Coach (everyone)</h2>${coachSettings(c)}</div>
 
   <div class="card"><h2>Bring over old data</h2><p class="small">An export from the earlier training page (Data → Export). Sessions, how they felt, notes and future goals come over. Pain ratings start fresh.</p>
   <div class="row"><input type="file" id="imp-file" accept=".json"><button data-act="import">Import into ${esc(p.name)}</button></div><div id="imp-choose"></div></div>
   <div class="card"><div class="row"><a class="btn" href="/api/export" download="trainingsched-export.json">Export everything</a><span class="grow"></span><button class="danger" data-act="del-person">Delete ${esc(p.name)}</button></div></div>`;
 }
+function coachSettings(c) {
+  const sel = S.coachDraft ?? c.provider ?? "";
+  const pv = c.providers.find((x) => x.id === sel);
+  return `<label>Model provider <select id="c-prov" data-act="c-prov"><option value="">none (no coach)</option>${c.providers.map((x) => `<option value="${x.id}"${x.id === sel ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>
+  ${!pv ? `<p class="small muted">The plan works without a coach.</p>` : `
+  ${pv.needsKey ? `<p class="small">API key from ${esc(pv.keyHelp)}. ${pv.keySet ? `<b>Key saved.</b>` : "No key yet."} Kept on the server, never sent to the page.</p>
+  <input id="c-key" type="password" placeholder="${pv.keySet ? "Leave empty to keep the saved key" : "API key"}" autocomplete="off" style="width:100%">` : `<p class="small">Ollama runs models on your own machine: nothing leaves the house. It needs a model that can use tools (for example qwen3 or llama3.1) to make suggestions. Small models are noticeably weaker coaches.</p>
+  <label>Ollama address <input id="c-base" value="${esc(pv.base)}" style="width:100%"></label>`}
+  <label>Model <input id="c-model" value="${esc(pv.model)}" list="c-models" placeholder="${pv.id === "ollama" ? "e.g. qwen3:8b" : ""}"><datalist id="c-models">${(S.models || []).map((m) => `<option value="${esc(m)}">`).join("")}</datalist> <button data-act="c-models">List models</button></label>
+  <div class="row"><button class="primary" data-act="c-save">Save</button><button data-act="c-test">Test</button></div><div id="c-out" class="small"></div>`}`;
+}
+const coachDraft = () => ({ provider: $("#c-prov").value, model: $("#c-model")?.value || undefined, key: $("#c-key")?.value || undefined, base: $("#c-base")?.value || undefined });
 function readSettings() {
   const v = (id) => $(id)?.value;
   const days = (name) => [...document.querySelectorAll(`[data-days="${name}"]:checked`)].map((e) => +e.value);
@@ -361,7 +371,7 @@ document.addEventListener("click", async (e) => {
       case "send": {
         const msg = $("#chat-in").value.trim(); if (!msg) return;
         S.busy = true; S.data.coach.chat = { turns: [...(S.data.coach.chat?.turns || []), { role: "user", content: msg }] }; render();
-        try { await post(`${base()}/coach/chat`, { message: msg }); } finally { S.busy = false; }
+        try { const r = await post(`${base()}/coach/chat`, { message: msg }); if (r.noTools) toast("This model can't make suggestions, only answer"); } finally { S.busy = false; }
         await load(); break;
       }
       case "review": el.disabled = true; el.textContent = "Writing…"; await post(`${base()}/coach/review`); S.tab = "today"; await load(); break;
@@ -377,7 +387,16 @@ document.addEventListener("click", async (e) => {
       case "g-key": { el.disabled = true; try { await put(`${base()}/garmin/key`, { key: $("#g-key").value }); toast("Garmin connected: first sync running"); } finally { el.disabled = false; } await load(); break; }
       case "g-sync": { el.disabled = true; el.textContent = "Syncing…"; const r = await post(`${base()}/garmin/sync`); toast(`${r.added} new session${r.added === 1 ? "" : "s"}`); await load(); break; }
       case "g-clear": await put(`${base()}/garmin/key`, { key: "" }); await load(); break;
-      case "c-save": await put("/api/coach/settings", { key: $("#c-key").value || undefined, model: $("#c-model").value }); toast("Saved"); await load(); break;
+      case "c-save": await put("/api/coach/settings", coachDraft()); S.coachDraft = null; toast("Saved"); await load(); break;
+      case "c-models": { const r = await post("/api/coach/models", coachDraft()); S.models = r.models; const keep = coachDraft(); render(); if (keep.model) $("#c-model").value = keep.model; toast(`${r.models.length} models`); break; }
+      case "c-test": {
+        el.disabled = true; $("#c-out").textContent = "Asking the model…";
+        try {
+          const r = await post("/api/coach/test", coachDraft());
+          $("#c-out").innerHTML = r.tools ? `<b class="done">Works</b>, including suggestions (${r.seconds} s).` : `<b class="over">Answers, but can't make suggestions</b> with this model (${r.seconds} s). It can still explain the plan.`;
+        } catch (err) { $("#c-out").innerHTML = `<b class="over">${esc(err.message)}</b>`; } finally { el.disabled = false; }
+        break;
+      }
       case "import": case "import-pick": {
         const f = $("#imp-file").files[0]; if (!f) return toast("Choose the export file");
         const exp = JSON.parse(await f.text());
@@ -395,6 +414,8 @@ function confirmTwice(el, text) {
   setTimeout(() => { delete el.dataset.armed; el.textContent = old; }, 4000);
   return false;
 }
+
+document.addEventListener("change", (e) => { if (e.target.id === "c-prov") { S.coachDraft = e.target.value; S.models = null; render(); } });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 load().catch((e) => { $("#main").innerHTML = `<div class="card"><p>Couldn't load: ${esc(e.message)}</p></div>`; });
