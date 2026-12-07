@@ -73,6 +73,9 @@ test("pain the next morning or a warning sign is red; no check-ins means no grow
   const flagged = areaStatus(area, [{ date: "2027-01-10", kind: "session", pain: { ach: 1 }, flags: ["limp"] }], "2027-01-11");
   assert.equal(flagged.status, "red"); assert.equal(flagged.physio, true);
   assert.equal(areaStatus(area, [], "2027-01-11").status, "unknown");
+  // 3/10 ten days ago: still not two quiet weeks
+  const tenDays = areaStatus(area, [{ date: "2027-01-01", kind: "session", pain: { ach: 3 } }, { date: "2027-01-06", kind: "session", pain: { ach: 0 } }, { date: "2027-01-09", kind: "session", pain: { ach: 0 } }], "2027-01-11");
+  assert.equal(tenDays.status, "amber"); assert.match(tenDays.reason, /two quiet weeks/);
   const acts = [];
   let pl = makePlanner(runner(), acts, []);
   doWeek(pl, START, acts, [], 0);
@@ -154,4 +157,5 @@ test("a sport on a single day gets the whole week's minutes there", () => {
   const p = runner({ sports: { ride: { on: true, days: [5], longDay: 5, startMin: 90, capMin: 300 } }, areas: [] });
   const w = makePlanner(p, [], []).planFor(START);
   assert.equal(w.days[5].items.reduce((s, i) => s + i.min, 0), 90);
+  assert.equal(w.sports.ride.long, 90);
 });

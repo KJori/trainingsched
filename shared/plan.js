@@ -103,6 +103,8 @@ export function areaStatus(area, checkins, asOf) {
   if (rising) return { ...base, status: "amber", reason: "Pain has gone up three times in a row" };
   if (redDays.size) return { ...base, status: "amber", reason: "Settling after a bad spell in the last two weeks" };
   const w14 = mine.filter((c) => inDays(c, 14));
+  const max14 = Math.max(0, ...w14.map((c) => c.pain[area.id]));
+  if (max14 >= 3) return { ...base, status: "amber", reason: `Was ${max14}/10 in the last two weeks: it needs two quiet weeks` };
   if (w14.length < 2) return { ...base, status: "unknown", reason: "Not enough check-ins in the last two weeks" };
   return { ...base, status: "green", reason: `${w14.length} check-ins, never above 2/10` };
 }
@@ -249,7 +251,7 @@ export function makePlanner(person, activities, checkins, opts = {}) {
       let others = ds.filter((d) => d !== longDay || !longMin);
       let left = sw.target - longMin;
       while (others.length && left / others.length < S.minSession) others = others.slice(0, -1);
-      if (!others.length && longMin) { longMin = sw.target; left = 0; } // a single day carries the whole week
+      if (!others.length && longMin) { longMin = sw.target; left = 0; sw.long = longMin; } // a single day carries the whole week
       const each = others.length ? r5(left / others.length) : 0;
       if (longMin) days[longDay].items.push({ sport, type: "long", min: longMin });
       if (sw.event && sw.event.raceWeek) {
