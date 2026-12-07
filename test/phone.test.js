@@ -109,7 +109,7 @@ test("unpairing stops the phone at once; deleting the person removes the photos"
 
 test("phonePlan: training off, and today's session swapped by morning pain", () => {
   assert.deepEqual(phonePlan({ parts: { training: false } }, {}, "2027-01-05"), { training: false, days: [] });
-  const person = { planStart: "2027-01-04", restDays: [3], sports: { run: { on: true, days: [1], longDay: 1, startMin: 40, capMin: 100 } }, areas: [{ id: "a", label: "Knee", sports: ["run"] }] };
+  const person = { planStart: "2027-01-04", restDays: [3], sports: { run: { on: true, days: [1], longDay: 1, startMin: 40, capMin: 100 } }, areas: [{ id: "a", label: "Hip", sports: ["run"] }] };
   const data = { activities: [], checkins: [{ date: "2027-01-05", kind: "morning", pain: { a: 4 } }], events: [], adjustments: [] };
   const p = phonePlan(person, data, "2027-01-05");
   assert.equal(p.days[0].items[0].type, "rest");
