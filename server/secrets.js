@@ -40,6 +40,13 @@ export function openSecrets(file, env = process.env) {
       }
       save();
     },
+    ha: () => ({ url: (s.ha || {}).url || env.HA_URL || "", token: (s.ha || {}).token || env.HA_TOKEN || "" }),
+    setHa(url, token) {
+      s.ha ||= {};
+      if (typeof url === "string") s.ha.url = url.trim().replace(/\/+$/, "") || undefined;
+      if (typeof token === "string") { if (token.trim()) s.ha.token = token.trim().slice(0, 1000); else delete s.ha.token; }
+      save();
+    },
     garminKey: (pid) => (s.garmin || {})[pid] || "",
     setGarmin(pid, key) {
       s.garmin ||= {};
@@ -57,6 +64,7 @@ export function openSecrets(file, env = process.env) {
           providers: Object.entries(PROVIDERS).map(([id, x]) => ({ id, label: x.label, needsKey: x.needsKey, model: modelOf(id), keySet: !!keyOf(id), keyHelp: x.keyHelp || "", base: id === "ollama" ? baseOf(id) : "" })),
         },
         garmin: pid ? hint((s.garmin || {})[pid]) : undefined,
+        ha: { url: (s.ha || {}).url || env.HA_URL || "", ...hint((s.ha || {}).token || env.HA_TOKEN || "") },
       };
     },
   };

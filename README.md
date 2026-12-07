@@ -1,8 +1,13 @@
 # trainingsched
 
-A self-hosted training log and planner for a household. It reads your sessions from Garmin, plans each week by rules built to keep you training without getting injured, and has a Claude coach that explains the plan but can't add load.
+A household health app, self-hosted: a Home Assistant app or a Docker container. Each person chooses what to keep track of:
 
-Each person is a profile in one app, with their own Garmin connection, sports, sore spots, plan and coach chat. It runs as one small Docker container, has no dependencies beyond Node, and can be installed on a phone from the browser ("Add to Home Screen").
+- **Training:** sessions from Garmin, a weekly plan made by rules built to keep you training without getting injured, and a coach (Claude, Mistral or a local Ollama model) that explains the plan but can't add load.
+- **Weight:** typed in, from Garmin, or from a Home Assistant sensor such as a smart scale.
+
+Food (meal photos matched against your Picnic products) and an Android app for quick meal photos are next; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+It has no dependencies beyond Node.
 
 ## How the plan works
 
@@ -37,7 +42,15 @@ Garmin's official Personal API, with no password and nothing unofficial: each pe
 
 The server checks the key, pulls the last eight weeks, then new sessions every 30 minutes. It downloads each session's original FIT file for heart-rate and power detail, and also pulls weight if you log it in Garmin. Keys expire after the period you chose (up to a year); Garmin emails you before that, and the app shows an error until you paste a new one. You can also drop in .fit, .gpx or .tcx files, and log sessions without a recording (climbing, say) by hand.
 
-## Install
+## Install as a Home Assistant app
+
+1. In Home Assistant go to **Settings → Apps → Install app**, open the three-dots menu, choose **Repositories** and add `https://github.com/KJori/trainingsched`.
+2. Install **Health & Training**, turn on **Show in sidebar** and start it.
+3. Open **Health** in the sidebar and add a person.
+
+It answers only through Home Assistant, reads sensors without any setup, and can link each profile to a Home Assistant user so it opens for them. Since Home Assistant decides who gets in, anyone with a login there can open every profile: it's meant for one household.
+
+## Install with Docker
 
 ```yaml
 services:
@@ -53,6 +66,8 @@ volumes:
 ```
 
 [`docker-compose.yml`](docker-compose.yml) has the same with a Pangolin network. **The app has no login of its own**: only expose it through a proxy that adds one (Pangolin with auth, Authelia, Tailscale…).
+
+To read Home Assistant sensors from Docker, save your Home Assistant address and a long-lived access token under **Settings → Home Assistant**.
 
 Then open it, add a person, and under **Settings**:
 

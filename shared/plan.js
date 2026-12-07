@@ -54,6 +54,23 @@ export function hardMinOf(a, p) {
 }
 export const enrich = (p, acts) => acts.map((a) => (a.hrHist || a.pHist ? { ...a, hardMin: hardMinOf(a, p) } : a));
 
+// ---- weight ----
+// One weight per day: one typed in by hand wins, then the person's chosen source, then any other.
+export function weightSeries(p, weights) {
+  const pref = p.weight?.source;
+  const rank = (w) => (w.source === "manual" ? 0 : w.source === pref ? 1 : 2);
+  const byDate = new Map();
+  for (const w of weights || []) { const cur = byDate.get(w.date); if (!cur || rank(w) < rank(cur)) byDate.set(w.date, w); }
+  return [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+// Day-to-day weight swings by a kilo or more, so the trend is a 7-day average, compared with four weeks earlier.
+export function weightTrend(series, asOf) {
+  const avg = (end) => { const xs = series.filter((w) => w.date <= end && daysBetween(w.date, end) < 7).map((w) => w.kg); return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * 10) / 10 : null; };
+  const last = series.filter((w) => w.date <= asOf).pop() || null;
+  const now = avg(asOf), before = avg(addDays(asOf, -28));
+  return { last, avg7: now, change28: now != null && before != null ? Math.round((now - before) * 10) / 10 : null };
+}
+
 // ---- what was done ----
 export function minutesOf(a) { return Math.round((a.movingS || a.durationS || 0) / 60); }
 export function sportOf(a) { return SPORTS[a.sport] ? a.sport : "other"; }

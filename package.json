@@ -1,12 +1,12 @@
 {
   "name": "trainingsched",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Self-hosted training log and planner: Garmin sync, rules that keep the load safe, and a Claude coach that can't add load.",
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node server/server.js",
-    "test": "node --test test/plan.test.js test/files.test.js test/llm.test.js test/server.test.js"
+    "test": "node --test test/plan.test.js test/files.test.js test/llm.test.js test/ha.test.js test/server.test.js test/addon.test.js"
   }
 }

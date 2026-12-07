@@ -1,6 +1,6 @@
 // The coach: Claude, Mistral or a local model, explaining the plan the rules made. It can suggest holding or easing off,
 // never more load, and the server enforces that whatever the model sends.
-import { makePlanner, eventOutlook, weekOf, addDays, DAY_NAMES, SPORTS, FLAGS, minutesOf, hrZones, todayLocal } from "../shared/plan.js";
+import { makePlanner, eventOutlook, weekOf, addDays, DAY_NAMES, SPORTS, FLAGS, minutesOf, hrZones, todayLocal, weightSeries, weightTrend } from "../shared/plan.js";
 
 import { converse, check } from "./llm.js";
 
@@ -66,8 +66,10 @@ export function buildContext(person, data, today = todayLocal()) {
     const o = eventOutlook(person, planner, ev, today);
     L.push("", `Event: ${ev.name}, ${ev.sport} ${ev.km} km on ${ev.date}.${o ? ` At the safe pace the long session reaches ${fmtMin(o.peak)} of the ${fmtMin(o.need)} wanted (${o.state}). Estimated race time ${fmtMin(o.raceMin)}.` : ""}`);
   }
-  const w = (data.weights || []).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-8);
-  if (w.length >= 2) L.push("", `Weight: ${w.map((x) => `${x.date} ${x.kg}`).join(", ")} kg.`);
+  if (person.parts?.weight) {
+    const ws = weightSeries(person, data.weights), t = weightTrend(ws, today);
+    if (t.avg7 != null) L.push("", `Weight: 7-day average ${t.avg7} kg${t.change28 != null ? `, ${t.change28 >= 0 ? "+" : ""}${t.change28} kg over four weeks` : ""}.`);
+  }
   return { text: L.join("\n"), planner };
 }
 

@@ -13,6 +13,7 @@ import { profilesIn, convert } from "./importer.js";
 import { coachTurn } from "./coach.js";
 import { listModels, converse, PROVIDERS } from "./llm.js";
 import { enrich, todayLocal, addDays, SPORTS } from "../shared/plan.js";
+import { haClient, weightEntities, weightHistory } from "./ha.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = parseInt(process.env.PORT || "8080", 10);
@@ -26,6 +27,10 @@ catch (e) {
   process.exit(1);
 }
 const store = openStore(path.join(DATA_DIR, "store.json"));
+// As a Home Assistant app the Supervisor gives us a token; then only Home Assistant's ingress gateway may connect.
+const ADDON = !!process.env.SUPERVISOR_TOKEN;
+const GATEWAY = process.env.INGRESS_GATEWAY || "172.30.32.2";
+const SUPERVISOR_CORE = process.env.SUPERVISOR_CORE_URL || "http://supervisor/core";
 const secrets = openSecrets(path.join(DATA_DIR, "secrets.json"));
 
 // ---------- data helpers ----------
@@ -80,6 +85,17 @@ function cleanPerson(patch, prev = {}) {
     }
     p.sports = out;
   }
+  if (patch.parts !== undefined) {
+    const x = patch.parts || {};
+    p.parts = { training: x.training !== false, weight: !!x.weight, food: !!x.food };
+  }
+  if (patch.haUser !== undefined) p.haUser = typeof patch.haUser === "string" && patch.haUser.length <= 100 ? patch.haUser : null;
+  if (patch.weight !== undefined) {
+    const w = patch.weight || {};
+    const source = ["garmin", "ha", "manual"].includes(w.source) ? w.source : "manual";
+    if (source === "ha" && !/^sensor\.[a-z0-9_]{1,200}$/.test(w.entity || "")) throw new Bad("Choose a Home Assistant weight sensor");
+    p.weight = { source, entity: source === "ha" ? w.entity : null };
+  }
   if (patch.areas !== undefined) {
     p.areas = (patch.areas || []).slice(0, 12).map((a) => ({
       id: validName(a.id) ? a.id : newId("a"), label: (str(a.label, 40) || "").trim() || "Sore spot",
@@ -110,7 +126,12 @@ function cleanDoc(coll, d, pid) {
     if (!DATE.test(d.date || "")) throw new Bad("Activity needs a date");
     return { ...d, sport: SPORTS[d.sport] ? d.sport : "other", durationS: num(d.durationS, 0, 172800) ?? 0, movingS: num(d.movingS ?? d.durationS, 0, 172800) ?? 0, kind: d.kind === "race" ? "race" : null };
   }
-  if (coll === "weights") { if (!DATE.test(d.date || "")) throw new Bad("Weight needs a date"); return { date: d.date, kg: num(d.kg, 20, 400) }; }
+  if (coll === "weights") {
+    if (!DATE.test(d.date || "")) throw new Bad("Weight needs a date");
+    const kg = num(d.kg, 20, 400);
+    if (kg == null) throw new Bad("Weight should be between 20 and 400 kg");
+    return { date: d.date, kg: Math.round(kg * 10) / 10, source: "manual" };
+  }
   throw new Bad("Unknown collection");
 }
 
@@ -134,7 +155,7 @@ async function syncGarmin(pid) {
           if (prev) { a.kind = prev.kind || a.kind; a.label = prev.label || null; a.grade = prev.grade || null; }
           store.set(`people/${pid}/activities`, a.id, { ...a, id: undefined });
         },
-        onWeight: (w) => store.set(`people/${pid}/weights`, w.date, { ...w, source: "garmin" }),
+        onWeight: (w) => store.set(`people/${pid}/weights`, `g-${w.date}`, { ...w, source: "garmin" }),
       });
       store.update("people", pid, { garmin: { lastSync: new Date().toISOString(), error: null, added: r.added } });
       return r;
@@ -146,7 +167,31 @@ async function syncGarmin(pid) {
   syncing.set(pid, job);
   return job;
 }
+// ---------- Home Assistant ----------
+function ha() {
+  if (ADDON) return haClient({ base: SUPERVISOR_CORE, token: process.env.SUPERVISOR_TOKEN });
+  const c = secrets.ha();
+  return c.url && c.token ? haClient({ base: c.url, token: c.token }) : null;
+}
+async function syncHaWeight(pid) {
+  const p = person(pid);
+  if (!p?.parts?.weight || p.weight?.source !== "ha" || !p.weight.entity) return { added: 0 };
+  const client = ha();
+  if (!client) throw new Bad(ADDON ? "Home Assistant isn't reachable" : "Connect Home Assistant under Settings first");
+  const have = all(pid, "weights").filter((w) => w.source === "ha").map((w) => w.date).sort();
+  const since = have.length ? addDays(have[have.length - 1], -3) : addDays(today(), -BACKFILL_DAYS);
+  try {
+    const days = await weightHistory(client, p.weight.entity, since);
+    for (const w of days) store.set(`people/${pid}/weights`, `ha-${w.date}`, { ...w, source: "ha" });
+    store.update("people", pid, { weightSync: { at: new Date().toISOString(), error: null } });
+    return { added: days.length };
+  } catch (e) {
+    store.update("people", pid, { weightSync: { at: new Date().toISOString(), error: String(e.message).slice(0, 300) } });
+    throw e;
+  }
+}
 function syncAll() {
+  for (const pid of Object.keys(store.snapshot().people || {})) syncHaWeight(pid).catch((e) => console.warn(`Weight from Home Assistant for ${pid}: ${e.message}`));
   for (const pid of Object.keys(store.snapshot().people || {})) if (secrets.garminKey(pid)) syncGarmin(pid).catch((e) => console.warn(`Garmin sync for ${pid}: ${e.message}`));
 }
 
@@ -178,9 +223,18 @@ const STATIC = {
 const sse = new Set();
 store.subscribe((rev) => { for (const res of sse) res.write(`data: ${rev}\n\n`); });
 
+const addr = (req) => String(req.socket.remoteAddress || "").replace(/^::ffff:/, "");
+// Ingress tells us who is logged in to Home Assistant; trusted only when the request came through the gateway.
+const haUserOf = (req) => (ADDON && addr(req) === GATEWAY && req.headers["x-remote-user-id"]
+  ? { id: String(req.headers["x-remote-user-id"]).slice(0, 100), name: String(req.headers["x-remote-user-display-name"] || req.headers["x-remote-user-name"] || "").slice(0, 100) }
+  : null);
+
 async function route(req, res) {
   const url = new URL(req.url, "http://x");
   const p = url.pathname, m = req.method;
+  if (ADDON && addr(req) !== GATEWAY && !(p === "/healthz" && (addr(req) === "127.0.0.1" || addr(req) === "::1"))) return send(res, 403, { message: "Open this through Home Assistant" });
+  // Changes must come from this app's own page (a cross-site form or script can't set this header without a preflight we never grant).
+  if (m !== "GET" && m !== "HEAD" && req.headers["x-ts"] !== "1" && req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return send(res, 403, { message: "Not from this app" });
   if (m === "GET" && STATIC[p]) return send(res, 200, fs.readFileSync(path.join(ROOT, STATIC[p][0])), STATIC[p][1]);
   if (p === "/healthz") return send(res, 200, "ok");
   if (p === "/api/live") {
@@ -192,7 +246,21 @@ async function route(req, res) {
   }
   if (p === "/api/state" && m === "GET") {
     const people = Object.entries(store.snapshot().people || {}).map(([id, d]) => ({ id, name: d.name, garmin: { ...(d.garmin || {}), ...secrets.view(id).garmin } }));
-    return send(res, 200, { people, coach: secrets.view().coach, today: today() });
+    return send(res, 200, { people, coach: secrets.view().coach, today: today(), me: haUserOf(req), ha: { addon: ADDON, ready: !!ha(), ...(ADDON ? {} : secrets.view().ha) } });
+  }
+  if (p === "/api/ha/settings" && m === "PUT") {
+    if (ADDON) throw new Bad("As a Home Assistant app it connects by itself");
+    const b = await readJson(req);
+    if (b.url && !/^https?:\/\/[^\s/]+/i.test(b.url)) throw new Bad("The address should start with http:// or https://");
+    if (b.url && b.token) { try { await haClient({ base: b.url, token: b.token }).get("/api/"); } catch (e) { return send(res, 400, { message: e.message }); } }
+    secrets.setHa(b.url, b.token);
+    return send(res, 200, secrets.view().ha);
+  }
+  if (p === "/api/ha/weight-entities" && m === "GET") {
+    const client = ha();
+    if (!client) throw new Bad("Connect Home Assistant under Settings first");
+    try { return send(res, 200, { entities: weightEntities(await client.states()) }); }
+    catch (e) { return send(res, e.status || 502, { message: e.message }); }
   }
   if (p === "/api/coach/settings" && m === "PUT") {
     secrets.setCoach(await readJson(req));
@@ -253,6 +321,10 @@ async function route(req, res) {
   if (rest === "garmin/sync" && m === "POST") {
     try { return send(res, 200, await syncGarmin(pid)); }
     catch (e) { return send(res, e.status === 400 ? 400 : 502, { message: e.message }); }
+  }
+  if (rest === "weight/sync" && m === "POST") {
+    try { return send(res, 200, await syncHaWeight(pid)); }
+    catch (e) { return send(res, e.status && e.status < 500 ? e.status : 502, { message: e.message }); }
   }
   if (rest === "upload" && m === "POST") {
     const buf = await readBody(req, 30e6);

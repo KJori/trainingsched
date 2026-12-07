@@ -1,0 +1,24 @@
+name: Health & Training
+# Raise together with the FROM line in Dockerfile, after the matching image (git tag v<version>) is published.
+version: "2.2.0"
+slug: trainingsched
+description: Training plans that grow at a safe pace, weight, and a coach, for everyone in the household
+url: https://github.com/KJori/trainingsched
+arch:
+  - amd64
+  - aarch64
+ingress: true
+ingress_port: 8080
+# Home Assistant restarts the app when this port stops answering.
+watchdog: "tcp://[HOST]:[PORT:8080]"
+panel_icon: mdi:heart-pulse
+panel_title: Health
+# Everyone in the household gets it in their sidebar. The app has no accounts of its own:
+# anyone who can open it can see and change every profile in it.
+panel_admin: false
+# Reads sensors (a scale, for instance) through the Supervisor; no token to set up.
+homeassistant_api: true
+# API keys (Garmin, the coach) stay out of backups, which may end up on a NAS or in the cloud.
+# After a restore, paste them in again.
+backup_exclude:
+  - "*/secrets.json"
