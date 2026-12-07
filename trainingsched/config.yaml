@@ -1,5 +1,5 @@
 name: Health & Training
-# Raise together with the FROM line in Dockerfile, after the matching image (git tag v<version>) is published.
+# Raise together with package.json and the FROM line in Dockerfile; pushing to main publishes that image version.
 version: "2.2.0"
 slug: trainingsched
 description: Training plans that grow at a safe pace, weight, and a coach, for everyone in the household
