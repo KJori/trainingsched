@@ -370,3 +370,27 @@ export function eventOutlook(person, planner, ev, asOf) {
   const state = peak >= need ? "on track" : peak >= need * 0.8 ? "tight" : "not safely";
   return { need, peak: r5(peak), weeks, state, raceMin: sw.event.raceMin, pace: sw.event.pace };
 }
+
+// ---- words ----
+export const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, "0")}` : `${Math.round(m)} min`);
+// One planned session in words, the same on the page, for the coach and on the phone.
+export function describeItem(it, p) {
+  const z = hrZones(p), ftp = +p.ftp;
+  const hr = z ? `, heart rate under ${z.easyTop}` : "";
+  const t = fmtMin(it.min);
+  if (it.type === "event") return `${it.name}: ${it.km} km, about ${t}. Start slower than feels right`;
+  if (it.sport === "run") return ({
+    easy: `Easy run ${t}. Easy enough to talk${hr}`,
+    long: `Long run ${t}, easy${hr}. Walk breaks are fine`,
+    strides: `Easy run ${t}, with 6 × 20 s strides near the end: quick but relaxed, walk back between`,
+    tempo: `Run ${t}: easy, then 2 × 8 min comfortably hard (RPE 6–7), 3 min easy between`,
+  })[it.type] || `Run ${t}`;
+  if (it.sport === "ride") return ({
+    easy: `Easy ride ${t}${hr}${ftp ? `, under ${Math.round(ftp * 0.75)} W` : ""}`,
+    long: `Long easy ride ${t}${hr}${ftp ? `, under ${Math.round(ftp * 0.75)} W` : ""}`,
+    intervals: `Ride ${t} with 3 × 8 min hard${ftp ? ` at ${Math.round(ftp * 0.88)}–${Math.round(ftp * 0.94)} W` : " (RPE 7–8)"}, 4 min easy between`,
+    race: `Race or hard group ride, ${t}. The week's one hard session`,
+  })[it.type] || `Ride ${t}`;
+  if (it.sport === "climb") return `Climb ${t}${it.note ? `. ${it.note}` : ""}`;
+  return `${SPORTS[it.sport]?.label || it.sport} ${t}`;
+}

@@ -1,4 +1,4 @@
-import { makePlanner, eventOutlook, weekOf, addDays, dayIdx, daysBetween, DAY_NAMES, SPORTS, FLAGS, minutesOf, hrZones, enrich, weightSeries, weightTrend } from "./shared/plan.js";
+import { makePlanner, eventOutlook, weekOf, addDays, dayIdx, daysBetween, DAY_NAMES, SPORTS, FLAGS, minutesOf, hrZones, enrich, weightSeries, weightTrend, describeItem } from "./shared/plan.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -18,7 +18,7 @@ const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(bo
 function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 3500); }
 const P = () => S.data?.person;
 const parts = () => ({ training: true, weight: false, food: false, ...(P()?.parts || {}) });
-const TAB_PART = { week: "training", log: "training", coach: "training" };
+const TAB_PART = { week: "training", log: "training", coach: "training", food: "food" };
 const base = () => `api/people/${S.pid}`;
 const newId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const today = () => S.state?.today || new Date().toISOString().slice(0, 10);
@@ -48,26 +48,7 @@ function planner() {
   return makePlanner(d.person, d.activities, d.checkins, { events: d.events, adjustments: d.adjustments });
 }
 const checkinOf = (aid) => S.data.checkins.find((c) => c.activityId === aid);
-function describe(it) {
-  const p = P(), z = hrZones(p), ftp = +p.ftp;
-  const hr = z ? `, heart rate under ${z.easyTop}` : "";
-  const t = fmt(it.min);
-  if (it.sport === "run") return ({
-    easy: `Easy run ${t}. Easy enough to talk${hr}`,
-    long: `Long run ${t}, easy${hr}. Walk breaks are fine`,
-    strides: `Easy run ${t}, with 6 × 20 s strides near the end: quick but relaxed, walk back between`,
-    tempo: `Run ${t}: easy, then 2 × 8 min comfortably hard (RPE 6–7), 3 min easy between`,
-  })[it.type] || `Run ${t}`;
-  if (it.sport === "ride") return ({
-    easy: `Easy ride ${t}${hr}${ftp ? `, under ${Math.round(ftp * 0.75)} W` : ""}`,
-    long: `Long easy ride ${t}${hr}${ftp ? `, under ${Math.round(ftp * 0.75)} W` : ""}`,
-    intervals: `Ride ${t} with 3 × 8 min hard${ftp ? ` at ${Math.round(ftp * 0.88)}–${Math.round(ftp * 0.94)} W` : " (RPE 7–8)"}, 4 min easy between`,
-    race: `Race or hard group ride, ${t}. The week's one hard session`,
-  })[it.type] || `Ride ${t}`;
-  if (it.type === "event") return `${it.name}: ${it.km} km, about ${t}. Start slower than feels right`;
-  if (it.sport === "climb") return `Climb ${t}${it.note ? `. ${it.note}` : ""}`;
-  return `${SPORTS[it.sport]?.label || it.sport} ${t}`;
-}
+const describe = (it) => describeItem(it, P());
 const chip = (st) => `<span class="chip ${st.status}">${{ green: "OK", amber: "Careful", red: "Stop", unknown: "Check in" }[st.status]}</span>`;
 
 // ---------- header ----------
@@ -100,7 +81,7 @@ function render() {
   if (S.tab === "new" || !S.state.people.length) { main.innerHTML = newPersonView(); return; }
   if (!S.data) { main.innerHTML = `<p class="muted">Loading…</p>`; return; }
   if (TAB_PART[S.tab] && !parts()[TAB_PART[S.tab]]) S.tab = "today";
-  main.innerHTML = ({ today: todayView, week: weekView, log: logView, coach: coachView, settings: settingsView }[S.tab] || todayView)();
+  main.innerHTML = ({ today: todayView, week: weekView, log: logView, food: foodView, coach: coachView, settings: settingsView }[S.tab] || todayView)();
   if (S.tab === "coach") { const c = $("#chatEnd"); c && c.scrollIntoView(); }
 }
 
@@ -320,11 +301,12 @@ function settingsView() {
   <h3>Keep track of</h3>
   <label class="inline"><input type="checkbox" data-act="part" value="training"${on.training ? " checked" : ""}> Training</label>
   <label class="inline"><input type="checkbox" data-act="part" value="weight"${on.weight ? " checked" : ""}> Weight</label>
-  <label class="inline"><input type="checkbox" disabled> Food <span class="muted small">(coming next)</span></label>
+  <label class="inline"><input type="checkbox" data-act="part" value="food"${on.food ? " checked" : ""}> Food <span class="muted small">(meal photos; recognising what's in them comes next)</span></label>
   <label>About you, for the coach <textarea id="p-about" placeholder="Background, what you're aiming for, anything that matters">${esc(p.about || "")}</textarea></label></div>
   ${on.training ? trainingCards : ""}
   ${on.weight ? weightCardSettings : ""}
   <button class="primary" data-act="save-person" style="margin-bottom:12px">Save ${esc(p.name)}'s settings</button>
+  ${phoneCard()}
   ${on.training ? `
   <div class="card"><h2>Events</h2>${S.data.events.map((e) => `<div class="item"><div class="what">${esc(e.name)}, ${esc(e.sport)} ${esc(e.km ?? "")} km, ${dLabel(e.date)}</div><button data-act="del-ev" data-id="${esc(e.id)}">Remove</button></div>`).join("")}
   <div class="row"><input id="ev-name" placeholder="Name"><input type="date" id="ev-date"><select id="ev-sport"><option value="run">run</option><option value="ride">ride</option></select><input type="number" id="ev-km" placeholder="km"><button data-act="add-ev">Add</button></div>
@@ -343,6 +325,37 @@ function settingsView() {
   <div class="row"><input type="file" id="imp-file" accept=".json"><button data-act="import">Import into ${esc(p.name)}</button></div><div id="imp-choose"></div></div>` : ""}
   <div class="card"><div class="row"><a class="btn" href="api/export" download="trainingsched-export.json">Export everything</a><span class="grow"></span><button class="danger" data-act="del-person">Delete ${esc(p.name)}</button></div></div>`;
 }
+function phoneCard() {
+  const p = P(), devs = S.data.devices || [], urls = S.data.phoneUrls || [];
+  const guess = urls.length ? urls.join("\n") : (S.state.ha?.addon && location.hostname ? `http://${location.hostname}:8095` : "");
+  return `<div class="card"><h2>Phone app</h2>
+  <p class="small">The Android app takes meal photos with one tap and shows ${esc(p.name)}'s plan. It keeps both on the phone, and talks to this server when it can reach one of these addresses (first one first). ${S.state.ha?.addon ? "As a Home Assistant app, port 8095 on the Home Assistant machine is the phone's way in." : "Behind a proxy with a login, let <code>/api/phone/*</code> through without it."}</p>
+  <label>Addresses for all phones, one per line <textarea id="ph-urls" rows="2" placeholder="http://192.168.1.10:8095">${esc(guess)}</textarea></label>
+  <button data-act="ph-urls">Save addresses</button>
+  ${devs.length ? `<h3>${esc(p.name)}'s phones</h3>${devs.map((d) => `<div class="item"><div class="what">${esc(d.name)}<br><span class="small muted">paired ${esc(d.createdAt.slice(0, 10))}${d.lastSeen ? `, last seen ${esc(ago(d.lastSeen))}` : ", not seen yet"}</span></div><button data-act="ph-del" data-id="${esc(d.id)}">Remove</button></div>`).join("")}` : ""}
+  ${S.pairing ? `<div id="ph-qr" style="text-align:center;margin:10px 0">${qrSvg(S.pairing.link)}</div><p class="small">Scan this with the phone's camera to open the app, or copy the link into the app. It's shown once.</p><div class="row"><input id="ph-link" value="${esc(S.pairing.link)}" readonly class="grow"><button data-act="ph-copy">Copy</button><button data-act="ph-done">Done</button></div>`
+    : `<div class="row" style="margin-top:8px"><input id="ph-name" placeholder="Phone name, e.g. Pixel" maxlength="40"><button class="primary" data-act="ph-pair"${urls.length ? "" : " disabled title=\"Save an address first\""}>Pair a phone</button></div>`}</div>`;
+}
+function qrSvg(text) {
+  if (typeof qrcode !== "function") return `<p class="small muted">QR code unavailable; copy the link instead.</p>`;
+  const q = qrcode(0, "M"); q.addData(text); q.make();
+  const n = q.getModuleCount(), m = 4, cell = 6, size = (n + 2 * m) * cell;
+  let d = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${(c + m) * cell},${(r + m) * cell}h${cell}v${cell}h-${cell}z`;
+  return `<svg viewBox="0 0 ${size} ${size}" width="240" height="240" style="background:#fff;border-radius:8px" role="img" aria-label="Pairing QR code"><path d="${d}" fill="#000"/></svg>`;
+}
+
+// ---------- Food ----------
+function foodView() {
+  const photos = [...(S.data.photos || [])].sort((a, b) => (a.takenAt < b.takenAt ? 1 : -1));
+  const byDay = {};
+  for (const ph of photos) (byDay[ph.date] ||= []).push(ph);
+  const days = Object.keys(byDay);
+  return `<div class="card"><h2>Meals</h2><p class="small muted">Photos from the phone app land here. Recognising what's in them, matched against your Picnic products, is the next step.</p>
+  ${(S.data.devices || []).length ? "" : `<p>No phone paired yet: <button data-act="tab" data-tab="settings">pair one under Settings</button></p>`}</div>
+  ${days.length ? days.map((d) => `<div class="card"><h2>${dLabel(d)}</h2><div class="row">${byDay[d].map((ph) => `<figure style="margin:0;width:150px"><img src="${base()}/photos/${encodeURIComponent(ph.id)}.jpg" alt="Meal at ${esc(ph.time)}" loading="lazy" style="width:150px;height:150px;object-fit:cover;border-radius:8px;display:block"><figcaption class="small row"><span class="grow">${esc(ph.time)}</span><button data-act="photo-del" data-id="${esc(ph.id)}">Delete</button></figcaption></figure>`).join("")}</div></div>`).join("") : `<div class="card"><p class="muted">No meal photos yet.</p></div>`}`;
+}
+
 function coachSettings(c) {
   const sel = S.coachDraft ?? c.provider ?? "";
   const pv = c.providers.find((x) => x.id === sel);
@@ -439,6 +452,12 @@ document.addEventListener("click", async (e) => {
         const kg = +$("#w-kg").value; if (!kg) return toast("Type a weight in kg");
         await put(`${base()}/weights/m-${today()}`, { date: today(), kg }); toast("Saved"); await load(); break;
       }
+      case "ph-urls": await put("api/phone-settings", { urls: $("#ph-urls").value.split(/[\s,]+/).filter(Boolean) }); toast("Saved"); await load(); break;
+      case "ph-pair": { const r = await post(`${base()}/devices`, { name: $("#ph-name").value }); S.pairing = r; await load(); break; }
+      case "ph-copy": { try { await navigator.clipboard.writeText($("#ph-link").value); toast("Copied"); } catch { $("#ph-link").select(); toast("Select and copy the link"); } break; }
+      case "ph-done": S.pairing = null; render(); break;
+      case "ph-del": if (!confirmTwice(el, "Tap again to unpair")) return; await api(`${base()}/devices/${el.dataset.id}`, { method: "DELETE" }); await load(); break;
+      case "photo-del": if (!confirmTwice(el, "Again")) return; await api(`${base()}/photos/${el.dataset.id}`, { method: "DELETE" }); await load(); break;
       case "w-sync": { const r = await post(`${base()}/weight/sync`); toast(`${r.added} day${r.added === 1 ? "" : "s"} from Home Assistant`); await load(); break; }
       case "add-ev": {
         await put(`${base()}/events/${newId("e")}`, { name: $("#ev-name").value, date: $("#ev-date").value, sport: $("#ev-sport").value, km: $("#ev-km").value });

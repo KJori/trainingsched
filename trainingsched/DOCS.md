@@ -14,6 +14,15 @@ Choose **a Home Assistant sensor** as the source and press **Find weight sensors
 
 Each person pastes their own Garmin key (Garmin Connect on the web → Settings → Personal API Key). The coach is set up once for everyone, under **Settings → Coach**. The repository's README explains how the plan works.
 
+## Phone app
+
+The Android app ([KJori/trainingsched-android](https://github.com/KJori/trainingsched-android)) takes a meal photo with one tap and shows the plan. Both are kept on the phone until it reaches Home Assistant.
+
+1. Under **Settings → Phone app**, fill in the address the phone uses to reach this machine: `http://<Home Assistant's IP>:8095` at home. Add a second address if you reach home over WireGuard with a different one.
+2. Press **Pair a phone** and scan the QR code with the phone's camera.
+
+Port 8095 answers only the phone API, and only with a paired phone's token. You can change it or switch it off on this app's **Network** settings. **Remove** next to a phone unpairs it at once.
+
 ## Who can see what
 
 Everyone with a Home Assistant login can open the app and every profile in it: it is meant for one household. The app only answers through Home Assistant: nothing else on your network can reach it.

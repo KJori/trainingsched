@@ -14,6 +14,7 @@ import { coachTurn } from "./coach.js";
 import { listModels, converse, PROVIDERS } from "./llm.js";
 import { enrich, todayLocal, addDays, SPORTS } from "../shared/plan.js";
 import { haClient, weightEntities, weightHistory } from "./ha.js";
+import { newToken, hashToken, pairingLink, tooManyFailures, noteFailure, phonePlan, savePhoto, photoFile, isJpeg, PHOTO_ID, MAX_PHOTO } from "./phone.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = parseInt(process.env.PORT || "8080", 10);
@@ -34,7 +35,9 @@ const SUPERVISOR_CORE = process.env.SUPERVISOR_CORE_URL || "http://supervisor/co
 const secrets = openSecrets(path.join(DATA_DIR, "secrets.json"));
 
 // ---------- data helpers ----------
-const COLLS = ["activities", "checkins", "events", "adjustments", "weights", "coach"];
+const COLLS = ["activities", "checkins", "events", "adjustments", "weights", "coach", "photos"];
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+const phoneUrls = () => ((store.snapshot().settings || {}).phone || {}).urls || [];
 const all = (pid, c) => Object.entries(store.snapshot()[`people/${pid}/${c}`] || {}).map(([id, d]) => ({ ...d, id }));
 const person = (pid) => { const p = (store.snapshot().people || {})[pid]; return p ? { ...p, id: pid } : null; };
 const today = () => todayLocal();
@@ -219,6 +222,7 @@ const STATIC = {
   "/manifest.webmanifest": ["app/manifest.webmanifest", "application/manifest+json"],
   "/icon.svg": ["app/icon.svg", "image/svg+xml"],
   "/shared/plan.js": ["shared/plan.js", "text/javascript; charset=utf-8"],
+  "/vendor/qrcode.js": ["app/vendor/qrcode.js", "text/javascript; charset=utf-8"],
 };
 const sse = new Set();
 store.subscribe((rev) => { for (const res of sse) res.write(`data: ${rev}\n\n`); });
@@ -232,7 +236,9 @@ const haUserOf = (req) => (ADDON && addr(req) === GATEWAY && req.headers["x-remo
 async function route(req, res) {
   const url = new URL(req.url, "http://x");
   const p = url.pathname, m = req.method;
-  if (ADDON && addr(req) !== GATEWAY && !(p === "/healthz" && (addr(req) === "127.0.0.1" || addr(req) === "::1"))) return send(res, 403, { message: "Open this through Home Assistant" });
+  // As a Home Assistant app, the phone's port answers only the phone API; the rest only through ingress.
+  if (ADDON && addr(req) !== GATEWAY && !p.startsWith("/api/phone/") && !(p === "/healthz" && (addr(req) === "127.0.0.1" || addr(req) === "::1"))) return send(res, 403, { message: "Open this through Home Assistant" });
+  if (p.startsWith("/api/phone/")) return phoneRoute(req, res, p, m);
   // Changes must come from this app's own page (a cross-site form or script can't set this header without a preflight we never grant).
   if (m !== "GET" && m !== "HEAD" && req.headers["x-ts"] !== "1" && req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return send(res, 403, { message: "Not from this app" });
   if (m === "GET" && STATIC[p]) return send(res, 200, fs.readFileSync(path.join(ROOT, STATIC[p][0])), STATIC[p][1]);
@@ -291,6 +297,13 @@ async function route(req, res) {
     store.set("people", id, prof);
     return send(res, 201, { id, ...prof });
   }
+  if (p === "/api/phone-settings" && m === "PUT") {
+    const b = await readJson(req);
+    const urls = (Array.isArray(b.urls) ? b.urls : []).map((u) => String(u).trim().replace(/\/+$/, "")).filter(Boolean).slice(0, 5);
+    for (const u of urls) if (!/^https?:\/\/[^\s/]+(:\d+)?$/i.test(u)) throw new Bad(`"${u}" should look like http://192.168.1.10:8095 (no path)`);
+    store.set("settings", "phone", { urls });
+    return send(res, 200, { urls });
+  }
   if (p === "/api/export" && m === "GET") {
     return send(res, 200, { format: "trainingsched", version: 2, exportedAt: new Date().toISOString(), collections: store.snapshot() });
   }
@@ -301,10 +314,12 @@ async function route(req, res) {
   if (!P) return send(res, 404, { message: "No such profile" });
 
   if (!rest) {
-    if (m === "GET") return send(res, 200, { ...dataFor(pid), coach: Object.fromEntries(all(pid, "coach").map((d) => [d.id, d])), garmin: { ...(P.garmin || {}), ...secrets.view(pid).garmin } });
+    if (m === "GET") return send(res, 200, { ...dataFor(pid), photos: all(pid, "photos"), devices: devicesOf(pid), phoneUrls: phoneUrls(), coach: Object.fromEntries(all(pid, "coach").map((d) => [d.id, d])), garmin: { ...(P.garmin || {}), ...secrets.view(pid).garmin } });
     if (m === "PUT") { const next = cleanPerson(await readJson(req), P); delete next.id; store.set("people", pid, next); return send(res, 200, next); }
     if (m === "DELETE") {
       for (const c of COLLS) for (const d of all(pid, c)) store.remove(`people/${pid}/${c}`, d.id);
+      for (const d of devicesOf(pid)) { store.remove("devices", d.id); secrets.removeDevice(d.id); }
+      fs.rmSync(path.join(DATA_DIR, "photos", pid), { recursive: true, force: true });
       store.remove("people", pid); secrets.setGarmin(pid, ""); return send(res, 200, { ok: true });
     }
   }
@@ -321,6 +336,32 @@ async function route(req, res) {
   if (rest === "garmin/sync" && m === "POST") {
     try { return send(res, 200, await syncGarmin(pid)); }
     catch (e) { return send(res, e.status === 400 ? 400 : 502, { message: e.message }); }
+  }
+  if (rest === "devices" && m === "POST") {
+    const b = await readJson(req);
+    const urls = phoneUrls();
+    if (!urls.length) throw new Bad("Fill in the address the phone should use first");
+    const id = newId("d"), token = newToken();
+    store.set("devices", id, { pid, name: (str(b.name, 40) || "Phone").trim() || "Phone", createdAt: new Date().toISOString(), lastSeen: null });
+    secrets.addDevice(id, pid, hashToken(token));
+    return send(res, 201, { id, link: pairingLink({ name: P.name, urls, token }) });
+  }
+  const devm = rest.match(/^devices\/([A-Za-z0-9_-]{1,100})$/);
+  if (devm && m === "DELETE") {
+    const d = (store.snapshot().devices || {})[devm[1]];
+    if (!d || d.pid !== pid) return send(res, 404, { message: "No such phone" });
+    store.remove("devices", devm[1]); secrets.removeDevice(devm[1]);
+    return send(res, 200, { ok: true });
+  }
+  const phm = rest.match(/^photos\/([A-Za-z0-9-]{8,64})(\.jpg)?$/);
+  if (phm) {
+    const doc = (store.snapshot()[`people/${pid}/photos`] || {})[phm[1]];
+    if (!doc) return send(res, 404, { message: "No such photo" });
+    if (m === "GET" && phm[2]) {
+      res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" });
+      return fs.createReadStream(photoFile(DATA_DIR, pid, phm[1])).on("error", () => res.end()).pipe(res);
+    }
+    if (m === "DELETE") { fs.rmSync(photoFile(DATA_DIR, pid, phm[1]), { force: true }); store.remove(`people/${pid}/photos`, phm[1]); return send(res, 200, { ok: true }); }
   }
   if (rest === "weight/sync" && m === "POST") {
     try { return send(res, 200, await syncHaWeight(pid)); }
@@ -385,6 +426,42 @@ async function route(req, res) {
       return send(res, 200, { id, ...doc });
     }
     if (m === "DELETE") { store.remove(`people/${pid}/${coll}`, id); return send(res, 200, { ok: true }); }
+  }
+  return send(res, 404, { message: "Not found" });
+}
+
+// ---------- the phone app (docs/PHONE-API.md) ----------
+function devicesOf(pid) { return Object.entries(store.snapshot().devices || {}).filter(([, d]) => d.pid === pid).map(([id, d]) => ({ ...d, id })); }
+async function phoneRoute(req, res, p, m) {
+  const ip = addr(req);
+  if (tooManyFailures(ip)) return send(res, 429, { message: "Too many wrong tokens; wait a minute" });
+  const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  const dev = token ? secrets.deviceByHash(hashToken(token)) : null;
+  const meta = dev && (store.snapshot().devices || {})[dev.id];
+  const P = dev && person(dev.pid);
+  if (!dev || !meta || !P) { noteFailure(ip); return send(res, 401, { message: "This phone isn't paired (any more): pair it again from Settings → Phone app" }); }
+  const last = meta.lastSeen ? Date.parse(meta.lastSeen) : 0;
+  if (Date.now() - last > 60000) store.update("devices", dev.id, { lastSeen: new Date().toISOString() });
+  const pid = dev.pid;
+  if (p === "/api/phone/v1/hello" && m === "GET") return send(res, 200, { person: P.name, version: VERSION });
+  if (p === "/api/phone/v1/plan" && m === "GET") {
+    return send(res, 200, { person: P.name, generatedAt: new Date().toISOString(), ...phonePlan(P, dataFor(pid), today()) });
+  }
+  if (p === "/api/phone/v1/photos" && m === "POST") {
+    const id = String(req.headers["x-photo-id"] || "");
+    if (!PHOTO_ID.test(id)) return send(res, 400, { message: "X-Photo-Id should be 8 to 64 letters, digits or dashes" });
+    const takenAt = String(req.headers["x-taken-at"] || "");
+    if (!Number.isFinite(Date.parse(takenAt))) return send(res, 400, { message: "X-Taken-At should be a date and time (ISO 8601)" });
+    const coll = `people/${pid}/photos`;
+    if ((store.snapshot()[coll] || {})[id]) { req.resume(); return send(res, 200, { id, new: false }); }
+    const buf = await readBody(req, MAX_PHOTO);
+    if (!isJpeg(buf)) return send(res, 400, { message: "Send the photo as a JPEG" });
+    savePhoto(DATA_DIR, pid, id, buf);
+    // The day and time as the phone saw them (its own time zone), not converted to the server's.
+    const local = takenAt.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+    if (!local) return send(res, 400, { message: "X-Taken-At should look like 2027-01-05T12:31:00+01:00" });
+    store.set(coll, id, { kind: "meal", takenAt: new Date(takenAt).toISOString(), date: local[1], time: local[2], receivedAt: new Date().toISOString(), bytes: buf.length, device: dev.id, status: "new" });
+    return send(res, 201, { id, new: true });
   }
   return send(res, 404, { message: "Not found" });
 }

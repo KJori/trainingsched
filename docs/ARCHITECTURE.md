@@ -34,7 +34,15 @@ One JSON file (`store.json`): a `people` collection, and per person `people/<id>
 
 Weights come typed in, from Garmin, or from a Home Assistant sensor (`server/ha.js`). For a sensor, the app lists sensors with a weight unit or device class and a value a person could weigh. It then reads the chosen one's history every 30 minutes, keeping the last reading of each day, in kg. For each day one weight counts: typed in beats the chosen source, which beats any other. The page shows a 7-day average and its change over four weeks, because a single reading swings by a kilo.
 
+## Phone app
+
+[docs/PHONE-API.md](PHONE-API.md) describes how the phone app and the server talk. In short:
+
+- **Pairing:** a QR code with a link that holds the server's addresses and a token. The server keeps a hash of the token.
+- **What the phone gets:** the next 14 days of the plan, so it shows the right day offline.
+- **Photos:** each one carries the phone's own id, so a retry never stores it twice. Photos are kept in `/data/photos/<person>/`.
+- **Access as a Home Assistant app:** port 8095 is opened for the phone, and the access rule lets only `/api/phone/*` through on it.
+
 ## Next
 
-- **Phone app (Android):** a quick button straight to the camera for meal photos, kept on the phone until it reaches the server, and today's plan from the last sync.
 - **Food:** meal photos matched against the household's Picnic products, through Picnic Desk.

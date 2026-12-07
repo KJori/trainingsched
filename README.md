@@ -5,7 +5,9 @@ A household health app, self-hosted: a Home Assistant app or a Docker container.
 - **Training:** sessions from Garmin, a weekly plan made by rules built to keep you training without getting injured, and a coach (Claude, Mistral or a local Ollama model) that explains the plan but can't add load.
 - **Weight:** typed in, from Garmin, or from a Home Assistant sensor such as a smart scale.
 
-Food (meal photos matched against your Picnic products) and an Android app for quick meal photos are next; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- **Food:** meal photos from the Android app ([KJori/trainingsched-android](https://github.com/KJori/trainingsched-android)), which takes them with one tap and keeps them on the phone until it reaches the server. Recognising what's in them, matched against your Picnic products, is next.
+
+The phone app also shows the plan offline. How it talks to the server: [docs/PHONE-API.md](docs/PHONE-API.md). The overall design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 It has no dependencies beyond Node.
 

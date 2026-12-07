@@ -47,6 +47,10 @@ export function openSecrets(file, env = process.env) {
       if (typeof token === "string") { if (token.trim()) s.ha.token = token.trim().slice(0, 1000); else delete s.ha.token; }
       save();
     },
+    // Phones: only a hash of each token is kept.
+    addDevice(id, pid, hash) { s.devices ||= {}; s.devices[id] = { pid, hash }; save(); },
+    removeDevice(id) { if (s.devices && s.devices[id]) { delete s.devices[id]; save(); } },
+    deviceByHash(hash) { for (const [id, d] of Object.entries(s.devices || {})) if (d.hash === hash) return { id, pid: d.pid }; return null; },
     garminKey: (pid) => (s.garmin || {})[pid] || "",
     setGarmin(pid, key) {
       s.garmin ||= {};

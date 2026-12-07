@@ -1,6 +1,6 @@
 name: Health & Training
 # Raise together with package.json and the FROM line in Dockerfile; pushing to main publishes that image version.
-version: "2.2.0"
+version: "2.3.0"
 slug: trainingsched
 description: Training plans that grow at a safe pace, weight, and a coach, for everyone in the household
 url: https://github.com/KJori/trainingsched
@@ -16,6 +16,12 @@ panel_title: Health
 # Everyone in the household gets it in their sidebar. The app has no accounts of its own:
 # anyone who can open it can see and change every profile in it.
 panel_admin: false
+# The phone app's way in (docs/PHONE-API.md): on this port only the phone API answers, and only with a
+# paired phone's token. Change the port or switch it off on the app's Network settings.
+ports:
+  8080/tcp: 8095
+ports_description:
+  8080/tcp: Phone app (phone API only, with a paired phone's token)
 # Reads sensors (a scale, for instance) through the Supervisor; no token to set up.
 homeassistant_api: true
 # API keys (Garmin, the coach) stay out of backups, which may end up on a NAS or in the cloud.

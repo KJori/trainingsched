@@ -1,6 +1,6 @@
 // Makes the page installable and lets it open without a connection (showing the last data it saw).
-const CACHE = "ts-v3";
-const SHELL = ["./", "app.js", "style.css", "shared/plan.js", "icon.svg", "manifest.webmanifest"];
+const CACHE = "ts-v4";
+const SHELL = ["./", "app.js", "style.css", "shared/plan.js", "icon.svg", "manifest.webmanifest", "vendor/qrcode.js"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener("fetch", (e) => {
